@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="pt-BR" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <title>Controle Remoto</title>
+    <script type="module" src="/src/pair.ts"></script>
+  </head>
+  <body class="min-h-dvh overflow-x-hidden font-sans text-white antialiased">
+    <!-- Fundo animado -->
+    <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+      <div class="blob absolute -top-[20vmax] -left-[10vmax] size-[55vmax] rounded-full bg-[#6a59f0]/25 blur-[120px]"></div>
+      <div class="blob blob-2 absolute -right-[15vmax] -bottom-[25vmax] size-[60vmax] rounded-full bg-[#2b7fff]/15 blur-[140px]"></div>
+      <div class="absolute inset-0 bg-[radial-gradient(#ffffff0a_1px,transparent_1px)] [background-size:28px_28px] [mask-image:radial-gradient(ellipse_at_center,black,transparent_75%)]"></div>
+    </div>
+
+    <div class="mx-auto flex min-h-dvh max-w-6xl flex-col px-6 lg:px-12">
+      <!-- Topo -->
+      <header class="flex flex-wrap items-center gap-4 py-6">
+        <img src="/icon.svg" class="size-11 drop-shadow-[0_10px_25px_#6a59f088]" alt="" />
+        <div class="mr-auto leading-tight">
+          <p class="text-xs font-bold tracking-[0.2em] text-[#b0a6ff] uppercase">Controle Remoto <span id="version" class="ml-1 font-mono tracking-normal text-white/35 normal-case"></span></p>
+          <p id="host" class="text-base font-semibold text-white/60">&nbsp;</p>
+        </div>
+        <nav id="nav" class="hidden gap-1 rounded-full border border-white/10 bg-white/5 p-1 backdrop-blur">
+          <a href="#connect" data-nav="connect" class="nav-link">Conectar</a>
+          <a href="#devices" data-nav="devices" class="nav-link">Celulares <span id="dev-count" class="ml-1 rounded-full bg-white/10 px-2 py-0.5 text-xs">0</span></a>
+          <a href="#password" data-nav="password" class="nav-link">Senha</a>
+        </nav>
+      </header>
+
+      <main class="flex flex-1 flex-col justify-center pb-12">
+        <!-- 1ª vez: criar senha -->
+        <section data-view="setup" class="view mx-auto w-full max-w-lg">
+          <div class="card flex flex-col gap-6 p-8 lg:p-10">
+            <div class="grid size-14 place-items-center rounded-2xl bg-[#7c6cff]/20 text-[#b0a6ff]">
+              <svg viewBox="0 0 24 24" class="size-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            </div>
+            <div class="flex flex-col gap-3">
+              <h1 class="text-4xl font-extrabold tracking-tight">Crie a senha do controle</h1>
+              <p class="text-lg leading-relaxed text-white/60">Todo celular novo vai pedir essa senha uma vez. Use uma senha <b class="text-white/85">diferente da do Windows</b>.</p>
+            </div>
+            <form id="setup-form" class="flex flex-col gap-4">
+              <input name="password" type="password" autocomplete="new-password" placeholder="Senha (mín. 6 caracteres)" class="field" required />
+              <input name="confirm" type="password" autocomplete="new-password" placeholder="Repita a senha" class="field" required />
+              <p class="form-error hidden"></p>
+              <button class="btn-primary">Salvar e mostrar o QR code</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- Conectar -->
+        <section data-view="connect" class="view flex-col gap-10 lg:flex-row lg:items-center lg:gap-20">
+          <div class="flex flex-col items-center gap-5">
+            <div class="relative">
+              <div class="absolute -inset-6 rounded-[3rem] bg-gradient-to-br from-[#8f81ff]/40 via-transparent to-[#2b7fff]/30 blur-2xl"></div>
+              <div id="qr" class="relative grid size-[min(78vw,46vh,26rem)] place-items-center rounded-[2.25rem] bg-white p-5 shadow-[0_30px_80px_-20px_#000]">
+                <div class="size-10 animate-spin rounded-full border-4 border-[#7c6cff] border-t-transparent"></div>
+              </div>
+            </div>
+            <div id="ips" class="hidden flex-wrap justify-center gap-2"></div>
+          </div>
+
+          <div class="flex max-w-xl flex-col gap-8">
+            <h1 class="text-4xl leading-[1.05] font-extrabold tracking-tight lg:text-6xl">
+              Aponte a câmera<br /><span class="bg-gradient-to-r from-[#c3bbff] to-[#7c6cff] bg-clip-text text-transparent">do celular</span>
+            </h1>
+            <ol class="flex flex-col gap-4 text-lg font-semibold text-white/85 lg:text-xl">
+              <li class="flex items-center gap-4"><span class="step">1</span><span>Celular no <b class="text-white">mesmo Wi-Fi</b> deste PC</span></li>
+              <li class="flex items-center gap-4"><span class="step">2</span><span>Escaneie o QR code e <b class="text-white">abra o link</b></span></li>
+              <li class="flex items-center gap-4"><span class="step">3</span><span>Digite a <b class="text-white">senha do controle</b></span></li>
+            </ol>
+            <div class="flex items-center gap-3 self-start rounded-full border border-white/10 bg-white/5 py-2.5 pr-5 pl-4 text-base font-semibold text-white/75 backdrop-blur">
+              <span class="relative flex size-3">
+                <span class="absolute inline-flex size-full animate-ping rounded-full bg-[#7c6cff] opacity-70"></span>
+                <span class="relative inline-flex size-3 rounded-full bg-[#9d90ff]"></span>
+              </span>
+              <span id="waiting-text">Aguardando o celular…</span>
+            </div>
+            <details class="text-sm text-white/50">
+              <summary class="cursor-pointer list-none font-semibold hover:text-white/80">Não conectou? ›</summary>
+              <div class="mt-3 flex flex-col gap-2 rounded-2xl border border-white/10 bg-white/5 p-4 leading-relaxed">
+                <p>• Clique com o botão direito no ícone do Controle Remoto (perto do relógio) → <b class="text-white/80">Liberar no firewall</b>.</p>
+                <p>• Em Configurações → Rede e Internet, deixe a rede como <b class="text-white/80">Privada</b>.</p>
+                <p>• Ou digite no navegador do celular: <span id="url" class="font-mono text-white/80"></span></p>
+              </div>
+            </details>
+          </div>
+        </section>
+
+        <!-- Celulares pareados -->
+        <section data-view="devices" class="view mx-auto w-full max-w-3xl flex-col gap-6">
+          <div class="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <h1 class="text-4xl font-extrabold tracking-tight">Celulares pareados</h1>
+              <p class="mt-2 text-lg text-white/55">Removeu um celular? Ele só volta com a senha.</p>
+            </div>
+            <button id="remove-all" class="btn-ghost text-[#ff8a96]">Remover todos</button>
+          </div>
+          <ul id="device-list" class="flex flex-col gap-3"></ul>
+          <div id="device-empty" class="card hidden flex-col items-center gap-3 p-10 text-center text-white/55">
+            <p class="text-lg font-semibold text-white/80">Nenhum celular pareado ainda</p>
+            <a href="#connect" class="btn-ghost">Mostrar QR code</a>
+          </div>
+        </section>
+
+        <!-- Trocar senha -->
+        <section data-view="password" class="view mx-auto w-full max-w-lg">
+          <div class="card flex flex-col gap-6 p-8 lg:p-10">
+            <div>
+              <h1 class="text-4xl font-extrabold tracking-tight">Trocar senha</h1>
+              <p class="mt-2 text-lg text-white/55">Os celulares já pareados continuam funcionando, a menos que você marque a opção abaixo.</p>
+            </div>
+            <form id="password-form" class="flex flex-col gap-4">
+              <input name="password" type="password" autocomplete="new-password" placeholder="Nova senha (mín. 6 caracteres)" class="field" required />
+              <input name="confirm" type="password" autocomplete="new-password" placeholder="Repita a nova senha" class="field" required />
+              <label class="flex items-center gap-3 text-base font-semibold text-white/75">
+                <input name="logoutAll" type="checkbox" class="size-5 accent-[#7c6cff]" /> Desconectar todos os celulares
+              </label>
+              <p class="form-error hidden"></p>
+              <p class="form-ok hidden rounded-xl bg-[#3ddc97]/10 px-4 py-3 text-base font-semibold text-[#7ff0bf]"></p>
+              <button class="btn-primary">Salvar nova senha</button>
+            </form>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Sucesso -->
+    <div id="success" class="pointer-events-none fixed inset-0 z-10 grid place-items-center bg-[#09090e]/85 opacity-0 backdrop-blur-md transition-opacity duration-500">
+      <div class="flex scale-90 flex-col items-center gap-6 text-center transition-transform duration-500" id="success-card">
+        <div class="grid size-32 place-items-center rounded-full bg-[#3ddc97]/15 ring-8 ring-[#3ddc97]/10">
+          <svg viewBox="0 0 52 52" class="size-16 text-[#3ddc97]" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" stroke-linejoin="round">
+            <path class="check" d="M14 27l8 8 16-17" />
+          </svg>
+        </div>
+        <h2 class="text-5xl font-extrabold tracking-tight">Celular conectado!</h2>
+        <p id="success-text" class="text-xl font-semibold text-white/60"></p>
+        <button id="success-close" class="btn-ghost mt-2">Fechar</button>
+      </div>
+    </div>
+  </body>
+</html>

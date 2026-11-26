@@ -1,0 +1,7 @@
+node_modules/
+dist/
+# gerados pelo build (interface embutida e ícone do .exe)
+server/webdist/
+server/*.syso
+*.ico
+.DS_Store
