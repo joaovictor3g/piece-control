@@ -1,5 +1,5 @@
-// Controle Remoto: transforma o celular em mouse, teclado e controle de mídia/energia do PC.
-// O servidor serve uma página web (embutida no .exe) e recebe comandos por WebSocket na rede local.
+// Controle Remoto turns a phone into a mouse, keyboard and media/power remote for a Windows PC.
+// The server hosts a web page (embedded in the .exe) and receives commands over WebSocket on the LAN.
 package main
 
 import (
@@ -16,7 +16,7 @@ import (
 //go:embed all:webdist
 var webdist embed.FS
 
-// version é preenchida no build de release (-ldflags "-X main.version=v1.0.N").
+// version is set by release builds (-ldflags "-X main.version=v1.0.N").
 var version = "dev"
 
 type App struct {
@@ -26,8 +26,8 @@ type App struct {
 }
 
 func main() {
-	pair := flag.Bool("pair", false, "abre a página do QR code ao iniciar")
-	writeIcon := flag.String("write-icon", "", "só grava o ícone .ico nesse caminho (usado pelo build)")
+	pair := flag.Bool("pair", false, "open the QR code page on startup")
+	writeIcon := flag.String("write-icon", "", "only write the .ico icon to this path (used by the build)")
 	flag.Parse()
 	if *writeIcon != "" {
 		if err := os.WriteFile(*writeIcon, iconICO(), 0o644); err != nil {
@@ -46,7 +46,7 @@ func main() {
 
 	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.Port))
 	if err != nil {
-		// Já tem um Controle Remoto rodando? Então só mostra o QR code dele.
+		// Another instance already running? Just show its QR code page.
 		if alreadyRunning(cfg.Port) {
 			openTarget(pairURL, "")
 			return
@@ -56,7 +56,7 @@ func main() {
 
 	srv := NewServer(cfg)
 	go func() {
-		log.Printf("Controle Remoto %s ouvindo na porta %d — %v", version, cfg.Port, lanIPs())
+		log.Printf("Controle Remoto %s listening on port %d — %v", version, cfg.Port, lanIPs())
 		if err := http.Serve(ln, srv.Routes()); err != nil {
 			fatal(err.Error())
 		}
@@ -65,7 +65,7 @@ func main() {
 	if firstRun {
 		onFirstRun()
 	}
-	// Sem senha definida nenhum celular consegue parear: abre a página para criar a senha.
+	// Without a password no phone can pair: open the page to create one.
 	if firstRun || *pair || cfg.PasswordHash == "" {
 		openTarget(pairURL, "")
 	}

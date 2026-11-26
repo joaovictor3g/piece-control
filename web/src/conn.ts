@@ -10,7 +10,7 @@ export type AppInfo = { name: string; target?: string; icon?: string };
 
 export type TimerState = { action: string; remainingMs: number; totalMs: number } | null;
 
-/** WebSocket com reconexão automática. */
+/** WebSocket with automatic reconnection. */
 export class Conn {
   status: Status = "connecting";
   onStatus: (s: Status) => void = () => {};
@@ -23,7 +23,7 @@ export class Conn {
 
   constructor(private token: string) {
     document.addEventListener("visibilitychange", () => {
-      // Celular voltou da tela bloqueada: reconecta na hora em vez de esperar o backoff
+      // Phone came back from the lock screen: reconnect right away instead of waiting for the backoff
       if (document.visibilityState === "visible" && this.status !== "online" && this.status !== "auth") {
         this.connect();
       }

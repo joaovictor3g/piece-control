@@ -16,7 +16,7 @@
   </head>
   <body class="font-sans text-white antialiased">
     <div id="app" class="mx-auto flex h-dvh max-w-md flex-col pt-[env(safe-area-inset-top)]">
-      <!-- Cabeçalho -->
+      <!-- Header -->
       <header class="flex items-center gap-1 px-4 pt-3 pb-2">
         <div class="flex min-w-0 items-center gap-2.5 rounded-full border border-line bg-surface/70 py-1.5 pr-4 pl-2 backdrop-blur">
           <span class="grid size-7 shrink-0 place-items-center rounded-full bg-surface-2">
@@ -33,7 +33,7 @@
       </header>
 
       <main class="relative min-h-0 flex-1">
-        <!-- Controle -->
+        <!-- Remote -->
         <section data-tab-panel="remote" class="h-full flex-col items-center justify-evenly gap-5 overflow-y-auto px-5 py-2">
           <div class="grid w-full grid-cols-3 gap-3">
             <button class="key h-12" data-key="esc"><i data-lucide="undo-2"></i>Voltar</button>
@@ -134,7 +134,7 @@
           </div>
         </section>
 
-        <!-- Energia -->
+        <!-- Power -->
         <section data-tab-panel="power" class="h-full flex-col overflow-y-auto px-4 pt-1 pb-6">
           <div class="grid grid-cols-2 gap-3">
             <button class="key h-28 flex-col !items-start !justify-between rounded-3xl p-4 text-left" data-power="shutdown" data-hold style="--hold-color: var(--color-danger)">
@@ -181,7 +181,7 @@
           </div>
         </section>
 
-        <!-- Aviso de reconexão -->
+        <!-- Reconnecting banner -->
         <div id="offline" class="pointer-events-none absolute inset-x-0 top-0 hidden justify-center">
           <div class="mt-1 flex items-center gap-2 rounded-full border border-danger/30 bg-[#2a1218]/95 px-4 py-2 text-[0.78rem] font-semibold text-[#ffb3bb] shadow-lg">
             <i data-lucide="wifi-off" class="size-4"></i>Reconectando ao PC…
@@ -189,7 +189,7 @@
         </div>
       </main>
 
-      <!-- Teclado (fica encaixado em cima do teclado do celular) -->
+      <!-- Keyboard (docked right above the phone's own keyboard) -->
       <div id="kbd" class="hidden flex-col gap-2 border-t border-line bg-surface/95 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
         <div class="flex items-center gap-2">
           <textarea id="kbd-input" rows="1" autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="enter"
@@ -216,7 +216,7 @@
         </div>
       </div>
 
-      <!-- Abas -->
+      <!-- Tabs -->
       <nav id="tabs" class="grid grid-cols-4 border-t border-line/70 bg-[#0e0d17]/90 px-2 pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] backdrop-blur">
         <button data-tab="remote" class="flex flex-col items-center gap-0.5 text-[0.66rem] font-semibold text-muted">
           <span class="tab-pill grid h-8 w-14 place-items-center rounded-full"><i data-lucide="gamepad-2" class="size-5"></i></span>Controle
@@ -236,7 +236,7 @@
     <!-- Toast -->
     <div id="toast" class="fixed top-[calc(env(safe-area-inset-top)+0.75rem)] left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-full border border-line bg-surface-2 px-4 py-2.5 text-[0.8rem] font-semibold shadow-2xl"></div>
 
-    <!-- Pareamento: celular novo precisa da senha do controle -->
+    <!-- Pairing: a new phone needs the remote password -->
     <div id="pairing" class="fixed inset-0 hidden flex-col items-center justify-center overflow-y-auto px-6 py-10">
       <div class="flex w-full max-w-sm flex-col items-center gap-6 text-center">
         <img src="/icon.svg" class="size-20 drop-shadow-[0_12px_30px_#6a59f088]" alt="" />
@@ -267,7 +267,7 @@
       </div>
     </div>
 
-    <!-- Ajustes -->
+    <!-- Settings -->
     <dialog id="settings" class="m-auto w-[calc(100%-2rem)] max-w-sm rounded-[1.75rem] border border-line bg-surface p-0 text-white backdrop:bg-black/70 backdrop:backdrop-blur-sm">
       <form method="dialog" class="flex flex-col gap-6 p-6">
         <div class="flex items-center justify-between">

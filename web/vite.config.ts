@@ -7,7 +7,7 @@ const here = (p: string) => fileURLToPath(new URL(p, import.meta.url));
 export default defineConfig({
   plugins: [tailwindcss()],
   build: {
-    // O build vai direto para dentro do servidor Go, que embute os arquivos no .exe
+    // The build goes straight into the Go server, which embeds the files in the .exe
     outDir: here("../server/webdist"),
     emptyOutDir: true,
     rollupOptions: {

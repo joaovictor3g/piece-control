@@ -26,7 +26,7 @@ paintIcons();
 const $ = <T extends HTMLElement = HTMLElement>(sel: string) => document.querySelector<T>(sel)!;
 const $$ = <T extends HTMLElement = HTMLElement>(sel: string) => [...document.querySelectorAll<T>(sel)];
 
-// Feedback de toque consistente (o :active do iOS/Android é pouco confiável)
+// Consistent press feedback (:active is unreliable on iOS/Android)
 document.addEventListener("pointerdown", (e) => {
   const el = (e.target as HTMLElement).closest<HTMLElement>("button");
   if (!el) return;
@@ -47,8 +47,8 @@ function toast(msg: string) {
   toastTimer = window.setTimeout(() => el.classList.remove("show"), 2600);
 }
 
-// ---------- Pareamento ----------
-// Versões antigas mandavam o token no QR (?t=...). Agora o QR só tem o endereço: limpa o resto.
+// ---------- Pairing ----------
+// Old versions put the token in the QR (?t=...). Now the QR only has the address: drop the rest.
 if (location.search) history.replaceState(null, "", location.pathname + location.hash);
 const token = loadString("cr.device");
 
@@ -77,7 +77,7 @@ async function showPairing(message?: string) {
   };
   if (message) showError(message);
 
-  // Sem senha criada no PC ainda: avisa e fica checando até ela existir
+  // No password on the PC yet: say so and keep checking until there is one
   const refreshInfo = async () => {
     try {
       const info = await (await fetch("/api/info", { cache: "no-store" })).json();
@@ -185,7 +185,7 @@ function start(token: string) {
     }
   };
 
-  // ---------- Abas ----------
+  // ---------- Tabs ----------
   const selectTab = (name: string) => {
     if (!$$("[data-tab-panel]").some((p) => p.dataset.tabPanel === name)) name = "remote";
     $$("[data-tab-panel]").forEach((p) => p.classList.toggle("active", p.dataset.tabPanel === name));
@@ -203,7 +203,7 @@ function start(token: string) {
   // ---------- Touchpad ----------
   setupTouchpad($("#pad"), conn);
 
-  // ---------- Teclado encaixado ----------
+  // ---------- Docked keyboard ----------
   const kbd = $("#kbd");
   const kbdInput = $<HTMLTextAreaElement>("#kbd-input");
   const keyboard = setupKeyboard(kbdInput, conn);
@@ -220,14 +220,14 @@ function start(token: string) {
   };
   $("#kbd-toggle").addEventListener("click", () => setKeyboard(kbd.classList.contains("hidden")));
   $("#kbd-close").addEventListener("click", () => setKeyboard(false));
-  // Tocar nas teclas extras não pode tirar o foco do campo (senão o teclado do celular fecha)
+  // Tapping the extra keys must not steal focus from the field (or the phone's keyboard closes)
   ["pointerdown", "mousedown"].forEach((ev) =>
     kbd.addEventListener(ev, (e) => {
       if (e.target !== kbdInput) e.preventDefault();
     }),
   );
 
-  // ---------- Botões ----------
+  // ---------- Buttons ----------
   const actionFor = (el: HTMLElement): Record<string, unknown> | null => {
     if (el.dataset.key) return el.closest("#kbd") ? keyboard.withMods(el.dataset.key) : { t: "key", k: el.dataset.key };
     if (el.dataset.combo) return { t: "combo", k: el.dataset.combo.split("+") };
@@ -250,7 +250,7 @@ function start(token: string) {
     if (inKbd) keyboard.clearMods();
   });
 
-  // Segurar para repetir (volume, setas, rolagem, apagar)
+  // Hold to repeat (volume, arrows, scroll, backspace)
   $$("[data-repeat]").forEach((el) => {
     let delay = 0, interval = 0;
     const stop = () => {
@@ -266,7 +266,7 @@ function start(token: string) {
     ["pointerup", "pointercancel", "pointerleave"].forEach((ev) => el.addEventListener(ev, stop));
   });
 
-  // Segurar para confirmar (desligar, reiniciar, suspender)
+  // Hold to confirm (shut down, restart, sleep)
   $$("[data-hold]").forEach((el) => {
     let raf = 0;
     const cancel = () => {
@@ -292,7 +292,7 @@ function start(token: string) {
     el.addEventListener("contextmenu", (e) => e.preventDefault());
   });
 
-  // Botões físicos do mouse: pressionar/soltar separados, dá para segurar e arrastar
+  // Mouse buttons: separate press/release, so they can be held to drag
   $$("[data-mouse]").forEach((el) => {
     const b = el.dataset.mouse!;
     let down = false;
@@ -349,7 +349,7 @@ function start(token: string) {
     paintIcons();
   }
 
-  // ---------- Timer de sono ----------
+  // ---------- Sleep timer ----------
   let timerAction = loadString("cr.timerAction") ?? "shutdown";
   const paintTimerAction = () =>
     $$("[data-timer-action]").forEach((b) => {
@@ -397,7 +397,7 @@ function start(token: string) {
   }
   setInterval(paintTimer, 10000);
 
-  // ---------- Ajustes ----------
+  // ---------- Settings ----------
   const dialog = $<HTMLDialogElement>("#settings");
   $("#open-settings").addEventListener("click", () => dialog.showModal());
   const bindRange = (id: "sens" | "scroll") => {

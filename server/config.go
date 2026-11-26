@@ -11,16 +11,16 @@ import (
 	"time"
 )
 
-// Shortcut é um atalho que aparece na aba Web do celular.
-// Target pode ser um site (https://...), um protocolo (spotify:) ou um programa (notepad.exe, C:\...\app.exe).
+// Shortcut is a tile shown in the phone's Apps tab.
+// Target can be a website (https://...), a protocol (spotify:) or a program (notepad.exe, C:\...\app.exe).
 type Shortcut struct {
 	Name   string `json:"name"`
 	Target string `json:"target"`
 	Args   string `json:"args,omitempty"`
-	Icon   string `json:"icon,omitempty"` // opcional: força um ícone de marca (ex.: "youtube", "netflix")
+	Icon   string `json:"icon,omitempty"` // optional: forces a brand icon (e.g. "youtube", "netflix")
 }
 
-// Device é um celular pareado. Guardamos só o hash do token dele, nunca o token em si.
+// Device is a paired phone. Only the hash of its token is stored, never the token itself.
 type Device struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
@@ -31,7 +31,7 @@ type Device struct {
 
 type Config struct {
 	Port         int        `json:"port"`
-	PasswordHash string     `json:"passwordHash,omitempty"` // bcrypt da senha do controle
+	PasswordHash string     `json:"passwordHash,omitempty"` // bcrypt hash of the remote password
 	Devices      []Device   `json:"devices"`
 	Shortcuts    []Shortcut `json:"shortcuts"`
 }
@@ -51,7 +51,7 @@ func defaultShortcuts() []Shortcut {
 }
 
 func configDir() string {
-	base, err := os.UserConfigDir() // %APPDATA% no Windows
+	base, err := os.UserConfigDir() // %APPDATA% on Windows
 	if err != nil {
 		base = "."
 	}
@@ -68,7 +68,7 @@ func newToken() string {
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// loadConfig lê o config.json; se não existir, cria um. created=true na primeira execução.
+// loadConfig reads config.json, creating it if missing. created=true on the first run.
 func loadConfig() (cfg *Config, created bool, err error) {
 	cfg = &Config{Port: 8765}
 	data, err := os.ReadFile(configPath())

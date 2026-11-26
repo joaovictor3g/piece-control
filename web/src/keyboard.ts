@@ -3,15 +3,15 @@ import { haptic } from "./settings";
 
 const MOD_ORDER = ["ctrl", "alt", "shift", "win"];
 
-/** Nome de tecla que o servidor entende para um caractere digitado com modificador ligado. */
+/** Server key name for a character typed while a modifier is on. */
 function keyName(ch: string): string | null {
   if (/^[a-z0-9]$/i.test(ch)) return ch.toLowerCase();
   return ({ "\n": "enter", " ": "space", "+": "plus", "=": "plus", "-": "minus", "\t": "tab" } as Record<string, string>)[ch] ?? null;
 }
 
 /**
- * Teclado encaixado: digitação "ao vivo" (manda só a diferença do texto, então autocorretor funciona)
- * e modificadores "grudentos": toque Ctrl e depois T = Ctrl+T.
+ * Docked keyboard: live typing (only the text diff is sent, so autocorrect works)
+ * and sticky modifiers: tap Ctrl, then T = Ctrl+T.
  */
 export function setupKeyboard(input: HTMLTextAreaElement, conn: Conn) {
   const mods = new Set<string>();
@@ -43,7 +43,7 @@ export function setupKeyboard(input: HTMLTextAreaElement, conn: Conn) {
     const added = value.slice(i);
 
     if (mods.size) {
-      // Com modificador ligado, cada tecla vira um atalho e não fica no campo
+      // With a modifier on, each key becomes a shortcut and doesn't stay in the field
       const m = modList();
       if (removed && !added) conn.send({ t: "combo", k: [...m, "backspace"] });
       for (const ch of added) {
@@ -66,7 +66,7 @@ export function setupKeyboard(input: HTMLTextAreaElement, conn: Conn) {
   });
 
   return {
-    /** Aplica os modificadores ligados a uma tecla do próprio teclado encaixado. */
+    /** Applies the active modifiers to a key on the docked keyboard. */
     withMods(key: string): Record<string, unknown> {
       return mods.size ? { t: "combo", k: [...modList(), key] } : { t: "key", k: key };
     },

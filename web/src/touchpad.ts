@@ -6,8 +6,8 @@ const TAP_MAX_MS = 280;
 const LONG_PRESS_MS = 450;
 
 /**
- * Touchpad: 1 dedo move, toque clica, 2 dedos rolam, toque com 2 dedos = botão direito,
- * 3 dedos = botão do meio, segurar parado = arrastar (botão esquerdo pressionado).
+ * Touchpad: 1 finger moves, tap clicks, 2 fingers scroll, 2-finger tap = right click,
+ * 3-finger tap = middle click, press and hold = drag (left button held down).
  */
 export function setupTouchpad(pad: HTMLElement, conn: Conn) {
   const pointers = new Map<number, { x: number; y: number }>();
@@ -79,13 +79,13 @@ export function setupTouchpad(pad: HTMLElement, conn: Conn) {
     if (travel > TAP_MAX_TRAVEL) clearTimeout(longTimer);
 
     if (pointers.size === 1) {
-      // Aceleração: movimentos rápidos andam mais, lentos ficam precisos
+      // Acceleration: fast swipes travel further, slow ones stay precise
       const speed = Math.hypot(dx, dy);
       const gain = settings.sens * Math.min(1 + speed * 0.09, 3.2);
       moveX += dx * gain;
       moveY += dy * gain;
     } else if (pointers.size === 2) {
-      // Cada dedo contribui com metade; rolagem "natural" como no celular
+      // Each finger contributes half; "natural" scrolling like on a phone
       const k = settings.scroll * 2.2 * (settings.invert ? -1 : 1);
       scrollY += dy * k;
       scrollX -= dx * k;
@@ -109,7 +109,7 @@ export function setupTouchpad(pad: HTMLElement, conn: Conn) {
   pad.addEventListener("pointerup", end);
   pad.addEventListener("pointercancel", end);
 
-  // Faixa de rolagem na borda direita: rolar com um dedo só
+  // Scroll strip on the right edge: one-finger scrolling
   const strip = pad.querySelector<HTMLElement>("#scroll-strip");
   if (strip) {
     let stripY: number | null = null;

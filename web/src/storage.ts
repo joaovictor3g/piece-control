@@ -1,4 +1,4 @@
-// localStorage pode falhar (aba anônima, dados bloqueados): tudo passa por aqui.
+// localStorage can fail (private tab, blocked site data): every access goes through here.
 export function load<T>(key: string, fallback: T): T {
   try {
     const raw = localStorage.getItem(key);

@@ -17,10 +17,10 @@ import (
 
 const minPasswordLen = 6
 
-// ---------- Proteções HTTP ----------
+// ---------- HTTP protections ----------
 
-// hostOK barra DNS rebinding: um site malicioso aberto no PC só alcança o servidor usando o
-// próprio domínio dele no Host. Aceitamos apenas IPs, "localhost" e o nome do PC.
+// hostOK blocks DNS rebinding: a malicious site open on the PC can only reach the server with its
+// own domain in the Host header. Only IPs, "localhost" and the PC's own name are accepted.
 func (s *Server) hostOK(r *http.Request) bool {
 	host := r.Host
 	if h, _, err := net.SplitHostPort(host); err == nil {
@@ -34,12 +34,12 @@ func (s *Server) hostOK(r *http.Request) bool {
 	return name != "" && (host == name || host == name+".local")
 }
 
-// sameOrigin: se o navegador mandou Origin, ele tem que ser a própria página do controle.
-// Impede que outro site use o navegador da vítima para mandar comandos (CSRF / WebSocket cross-site).
+// sameOrigin: if the browser sent an Origin, it must be the remote's own page.
+// Stops other sites from using the victim's browser to send commands (CSRF / cross-site WebSocket).
 func sameOrigin(r *http.Request) bool {
 	origin := r.Header.Get("Origin")
 	if origin == "" {
-		return true // clientes que não são navegador; o token/senha continuam obrigatórios
+		return true // non-browser clients; the token/password is still required
 	}
 	u, err := url.Parse(origin)
 	return err == nil && strings.EqualFold(u.Host, r.Host)
@@ -51,9 +51,9 @@ func isLoopback(r *http.Request) bool {
 	return ip != nil && ip.IsLoopback()
 }
 
-// ---------- Só a rede local ----------
+// ---------- Local network only ----------
 
-// localNets guarda as sub-redes das placas de rede do PC (atualizado a cada 30 s, a rede pode mudar).
+// localNets caches the subnets of the PC's network adapters (refreshed every 30 s, networks change).
 var localNets struct {
 	sync.Mutex
 	nets    []*net.IPNet
@@ -76,10 +76,10 @@ func currentLocalNets() []*net.IPNet {
 	return localNets.nets
 }
 
-// remoteAllowed: só aceita quem está na rede de casa. Isso fecha a porta para a internet mesmo que
-// o roteador deixe passar IPv6 (cada aparelho pode ter um IPv6 público).
-// Vale: o próprio PC, IPs privados (192.168.x, 10.x, 172.16-31.x, fc00::/7), link-local
-// e endereços dentro da mesma sub-rede de alguma placa do PC.
+// remoteAllowed only accepts clients on the home network. This keeps the internet out even if
+// the router lets IPv6 through (every device may have a public IPv6 address).
+// Allowed: the PC itself, private IPs (192.168.x, 10.x, 172.16-31.x, fc00::/7), link-local,
+// and addresses inside the same subnet as one of the PC's adapters.
 func remoteAllowed(ip net.IP, nets []*net.IPNet) bool {
 	if ip == nil {
 		return false
@@ -89,7 +89,7 @@ func remoteAllowed(ip net.IP, nets []*net.IPNet) bool {
 	}
 	for _, n := range nets {
 		if ones, _ := n.Mask.Size(); ones == 0 {
-			continue // nunca tratar "a internet inteira" como rede local
+			continue // never treat "the whole internet" as the local network
 		}
 		if n.Contains(ip) {
 			return true
@@ -109,7 +109,7 @@ func remoteIP(r *http.Request) net.IP {
 func (s *Server) guard(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if ip := remoteIP(r); !remoteAllowed(ip, currentLocalNets()) {
-			log.Printf("recusado: %s não é da rede local", r.RemoteAddr)
+			log.Printf("rejected: %s is not on the local network", r.RemoteAddr)
 			http.Error(w, "só a rede local", http.StatusForbidden)
 			return
 		}
@@ -121,8 +121,8 @@ func (s *Server) guard(h http.Handler) http.Handler {
 	})
 }
 
-// localOnly: só o próprio PC. Para escrita, exige ainda mesma origem e JSON
-// (JSON força preflight de CORS, que nunca autorizamos, então outro site não consegue enviar).
+// localOnly: the PC itself only. Writes also require same origin and JSON
+// (JSON forces a CORS preflight, which is never approved, so other sites can't send it).
 func localOnly(h http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !isLoopback(r) {
@@ -139,7 +139,7 @@ func localOnly(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
-// ---------- Senha e dispositivos ----------
+// ---------- Password and devices ----------
 
 func hashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
@@ -181,7 +181,7 @@ func (s *Server) setPassword(pw string, logoutAll bool) error {
 	return err
 }
 
-// addDevice cria um celular novo e devolve o token (mostrado uma única vez, ao celular).
+// addDevice registers a new phone and returns its token (handed to the phone once, never stored).
 func (s *Server) addDevice(name string) (token string, dev Device, err error) {
 	token = newToken()
 	now := time.Now()
@@ -193,7 +193,7 @@ func (s *Server) addDevice(name string) (token string, dev Device, err error) {
 	return token, dev, err
 }
 
-// deviceForToken acha o celular dono do token e atualiza o "visto por último".
+// deviceForToken finds the phone that owns the token and updates its "last seen".
 func (s *Server) deviceForToken(token string) (Device, bool) {
 	if token == "" {
 		return Device{}, false
@@ -231,7 +231,7 @@ func (s *Server) removeDevice(id string) bool {
 	return found
 }
 
-// kickDevice derruba as conexões abertas de um celular removido.
+// kickDevice drops the open connections of a removed phone.
 func (s *Server) kickDevice(id string) {
 	s.mu.Lock()
 	var victims []*client
@@ -247,11 +247,11 @@ func (s *Server) kickDevice(id string) {
 	}
 }
 
-// ---------- Limite de tentativas de senha ----------
+// ---------- Password attempt limits ----------
 
-// Por aparelho: depois de 5 senhas erradas, bloqueia 1 min; cada nova rodada de 5 dobra (até 30 min).
-// Global: 20 erros em 10 min (somando todo mundo) travam o pareamento por 10 min, então trocar de
-// endereço não ajuda a chutar senha. Celulares já pareados continuam funcionando normalmente.
+// Per device: after 5 wrong passwords, block for 1 min; each further round of 5 doubles it (max 30 min).
+// Global: 20 failures in 10 min (from anyone) lock pairing for 10 min, so switching addresses doesn't
+// help a guesser. Phones that are already paired keep working.
 const (
 	globalMaxFails = 20
 	globalWindow   = 10 * time.Minute
@@ -261,7 +261,7 @@ const (
 type limiter struct {
 	mu          sync.Mutex
 	state       map[string]*failState
-	recent      []time.Time // erros recentes de qualquer origem
+	recent      []time.Time // recent failures from any source
 	globalUntil time.Time
 }
 
@@ -272,7 +272,7 @@ type failState struct {
 
 func newLimiter() *limiter { return &limiter{state: map[string]*failState{}} }
 
-// limiterKey agrupa IPv6 por /64: um aparelho pode gerar quantos endereços quiser dentro da própria rede.
+// limiterKey groups IPv6 by /64: a device can generate as many addresses as it likes inside its own network.
 func limiterKey(ip net.IP) string {
 	if ip == nil {
 		return "?"
@@ -319,7 +319,7 @@ func (l *limiter) fail(key string) {
 	if len(l.recent) >= globalMaxFails {
 		l.globalUntil = now.Add(globalLock)
 		l.recent = nil
-		log.Printf("muitas senhas erradas no total: pareamento travado por %v", globalLock)
+		log.Printf("too many wrong passwords overall: pairing locked for %v", globalLock)
 	}
 }
 

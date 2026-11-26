@@ -1,6 +1,6 @@
 //go:build !windows
 
-// Implementação de mentira para rodar/testar a interface no Mac ou Linux: só registra no log.
+// Fake implementation for running/testing the UI on macOS or Linux: actions are only logged.
 package main
 
 import (
@@ -21,18 +21,18 @@ func fatal(msg string) {
 
 func onFirstRun() {}
 
-func inputMove(dx, dy int)            { log.Printf("[sim] mover %d,%d", dx, dy) }
-func inputScroll(x, y int)            { log.Printf("[sim] rolar x=%d y=%d", x, y) }
-func inputButton(b string, down bool) { log.Printf("[sim] botão %s down=%v", b, down) }
-func inputText(s string)              { log.Printf("[sim] texto %q", s) }
+func inputMove(dx, dy int)            { log.Printf("[sim] move %d,%d", dx, dy) }
+func inputScroll(x, y int)            { log.Printf("[sim] scroll x=%d y=%d", x, y) }
+func inputButton(b string, down bool) { log.Printf("[sim] button %s down=%v", b, down) }
+func inputText(s string)              { log.Printf("[sim] text %q", s) }
 func inputCombo(keys []string) error {
-	log.Printf("[sim] teclas %s", strings.Join(keys, "+"))
+	log.Printf("[sim] keys %s", strings.Join(keys, "+"))
 	return nil
 }
-func powerAction(a string) error { log.Printf("[sim] energia: %s", a); return nil }
+func powerAction(a string) error { log.Printf("[sim] power: %s", a); return nil }
 
 func openTarget(target, args string) error {
-	log.Printf("[sim] abrir %s %s", target, args)
+	log.Printf("[sim] open %s %s", target, args)
 	if strings.HasPrefix(target, "http") {
 		cmd := "xdg-open"
 		if runtime.GOOS == "darwin" {

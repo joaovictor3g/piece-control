@@ -6,11 +6,11 @@ import (
 	"strings"
 )
 
-// lanIPs devolve os IPv4 privados do PC, com o da rota principal primeiro.
-// Adaptadores virtuais (WSL, Hyper-V, VirtualBox, VPN…) ficam de fora.
+// lanIPs returns the PC's private IPv4 addresses, the one on the default route first.
+// Virtual adapters (WSL, Hyper-V, VirtualBox, VPNs…) are skipped.
 func lanIPs() []string {
 	primary := ""
-	if c, err := net.Dial("udp", "8.8.8.8:80"); err == nil { // não envia nada, só consulta a rota
+	if c, err := net.Dial("udp", "8.8.8.8:80"); err == nil { // sends nothing, only looks up the route
 		primary = c.LocalAddr().(*net.UDPAddr).IP.String()
 		c.Close()
 	}

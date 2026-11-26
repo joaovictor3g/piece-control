@@ -23,21 +23,21 @@ type Server struct {
 	host    string
 	limiter *limiter
 
-	mu       sync.Mutex // protege cfg, clients e o timer
+	mu       sync.Mutex // guards cfg, clients and the timer
 	clients  map[*client]bool
 	timer    *time.Timer
 	timerAt  time.Time
 	timerOp  string
 	timerDur time.Duration
 
-	pairings atomic.Int64 // celulares pareados desde que o app abriu (a página do PC comemora)
+	pairings atomic.Int64 // phones paired since startup (the PC page celebrates new ones)
 }
 
 type client struct {
 	conn      *websocket.Conn
 	wmu       sync.Mutex
 	deviceID  string
-	shortcuts []Shortcut // retrato dos atalhos no momento da conexão (índices batem com o celular)
+	shortcuts []Shortcut // snapshot of shortcuts at connect time (indexes match the phone)
 }
 
 func (c *client) write(v any) {
@@ -47,14 +47,14 @@ func (c *client) write(v any) {
 	c.conn.WriteJSON(v)
 }
 
-// Mensagem vinda do celular. Campos curtos porque o touchpad manda dezenas por segundo.
+// Message from the phone. Short field names because the touchpad sends dozens per second.
 type inMsg struct {
 	T string          `json:"t"`
 	X int             `json:"x"`
 	Y int             `json:"y"`
 	B string          `json:"b"`
 	D bool            `json:"d"`
-	K json.RawMessage `json:"k"` // string (key) ou []string (combo)
+	K json.RawMessage `json:"k"` // string (key) or []string (combo)
 	N int             `json:"n"`
 	S string          `json:"s"`
 	A string          `json:"a"`
@@ -76,12 +76,12 @@ func (s *Server) Routes() http.Handler {
 	mux.Handle("/", files)
 	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "controle-remoto") })
 
-	// Celular
+	// Phone
 	mux.HandleFunc("GET /api/info", s.handleInfo)
 	mux.HandleFunc("POST /api/devices/pair", s.handlePairDevice)
 	mux.HandleFunc("GET /ws", s.handleWS)
 
-	// Página do PC (só no próprio PC)
+	// PC page (only on the PC itself)
 	mux.HandleFunc("GET /pair", localOnly(func(w http.ResponseWriter, r *http.Request) {
 		r.URL.Path = "/pair.html"
 		files.ServeHTTP(w, r)
@@ -114,7 +114,7 @@ func readJSON(r *http.Request, v any) error {
 	return json.NewDecoder(http.MaxBytesReader(nil, r.Body, 8*1024)).Decode(v)
 }
 
-// shortcuts relê o config.json a cada conexão, então editar os atalhos não exige reiniciar o app.
+// shortcuts re-reads config.json on every connection, so editing shortcuts needs no restart.
 func (s *Server) shortcuts() []Shortcut {
 	if data, err := os.ReadFile(configPath()); err == nil {
 		var fresh Config
@@ -125,7 +125,7 @@ func (s *Server) shortcuts() []Shortcut {
 	return s.cfg.Shortcuts
 }
 
-// ---------- Pareamento do celular ----------
+// ---------- Phone pairing ----------
 
 func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, map[string]any{"host": s.host, "passwordSet": s.passwordSet()})
@@ -152,7 +152,7 @@ func (s *Server) handlePairDevice(w http.ResponseWriter, r *http.Request) {
 	}
 	if !s.checkPassword(body.Password) {
 		s.limiter.fail(ip)
-		log.Printf("senha errada vinda de %s", ip)
+		log.Printf("wrong password from %s", ip)
 		resp := map[string]any{"error": "senha"}
 		if wait := s.limiter.blocked(ip); wait > 0 {
 			resp["retryAfter"] = int(wait.Seconds()) + 1
@@ -175,18 +175,18 @@ func (s *Server) handlePairDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pairings.Add(1)
-	log.Printf("celular pareado: %q (%s)", dev.Name, ip)
+	log.Printf("phone paired: %q (%s)", dev.Name, ip)
 	writeJSON(w, 200, map[string]string{"token": token, "id": dev.ID})
 }
 
-// ---------- Página do PC ----------
+// ---------- PC page ----------
 
 type pairURL struct {
 	IP  string `json:"ip"`
 	URL string `json:"url"`
 }
 
-// O QR leva só o endereço do PC; quem tem o QR ainda precisa da senha.
+// The QR only carries the PC's address; whoever scans it still needs the password.
 func (s *Server) pairURLs() []pairURL {
 	out := []pairURL{}
 	for _, ip := range lanIPs() {
@@ -228,8 +228,8 @@ func (s *Server) handlePairInfo(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// handlePairQR devolve a matriz do QR code; a página desenha em SVG (pontos arredondados + logo no meio).
-// Correção de erro alta para o logo central não atrapalhar a leitura.
+// handlePairQR returns the QR code matrix; the page draws it as SVG (rounded dots + logo in the middle).
+// High error correction so the center logo doesn't hurt scanning.
 func (s *Server) handlePairQR(w http.ResponseWriter, r *http.Request) {
 	urls := s.pairURLs()
 	i, _ := strconv.Atoi(r.URL.Query().Get("i"))
@@ -278,7 +278,7 @@ func (s *Server) handleSetPassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": fmt.Sprintf("a senha precisa ter pelo menos %d caracteres", minPasswordLen)})
 		return
 	}
-	if len(body.Password) > 72 { // limite do bcrypt
+	if len(body.Password) > 72 { // bcrypt's limit
 		writeJSON(w, 400, map[string]string{"error": "senha longa demais"})
 		return
 	}
@@ -286,7 +286,7 @@ func (s *Server) handleSetPassword(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
 	}
-	log.Printf("senha do controle alterada (desconectar todos: %v)", body.LogoutAll)
+	log.Printf("remote password changed (disconnect all: %v)", body.LogoutAll)
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
@@ -295,14 +295,14 @@ func (s *Server) handleRemoveDevice(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 404, map[string]string{"error": "celular não encontrado"})
 		return
 	}
-	log.Printf("celular removido: %s", r.PathValue("id"))
+	log.Printf("phone removed: %s", r.PathValue("id"))
 	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
 // ---------- WebSocket ----------
 
 var upgrader = websocket.Upgrader{
-	// Só a própria página do controle pode abrir o WebSocket (bloqueia sites de terceiros).
+	// Only the remote's own page may open the WebSocket (blocks third-party sites).
 	CheckOrigin: sameOrigin,
 }
 
@@ -316,14 +316,14 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 
 	dev, ok := s.deviceForToken(r.URL.Query().Get("token"))
 	if !ok {
-		log.Printf("conexão recusada de %s: celular não pareado", r.RemoteAddr)
+		log.Printf("connection refused from %s: phone not paired", r.RemoteAddr)
 		c.write(map[string]string{"t": "error", "code": "auth", "msg": "celular não pareado"})
 		conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(4001, "auth"), time.Now().Add(time.Second))
 		return
 	}
 	c.deviceID = dev.ID
 
-	log.Printf("conectado: %q (%s)", dev.Name, r.RemoteAddr)
+	log.Printf("connected: %q (%s)", dev.Name, r.RemoteAddr)
 	s.mu.Lock()
 	s.clients[c] = true
 	s.mu.Unlock()
@@ -331,7 +331,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		s.mu.Lock()
 		delete(s.clients, c)
 		s.mu.Unlock()
-		log.Printf("desconectado: %q", dev.Name)
+		log.Printf("disconnected: %q", dev.Name)
 	}()
 
 	apps := make([]map[string]string, len(c.shortcuts))
@@ -347,7 +347,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if err := s.handle(c, m); err != nil {
-			log.Printf("erro em %q: %v", m.T, err)
+			log.Printf("error in %q: %v", m.T, err)
 			c.write(map[string]string{"t": "error", "code": "action", "msg": err.Error()})
 		}
 	}
@@ -395,7 +395,7 @@ func (s *Server) handle(c *client, m inMsg) error {
 		sc := c.shortcuts[m.N]
 		return openTarget(sc.Target, sc.Args)
 	case "power":
-		log.Printf("energia: %s", m.A)
+		log.Printf("power: %s", m.A)
 		return powerAction(m.A)
 	case "timer":
 		return s.setTimer(m.A, m.N)
@@ -407,7 +407,7 @@ func (s *Server) handle(c *client, m inMsg) error {
 	return nil
 }
 
-// ---------- Timer de sono ----------
+// ---------- Sleep timer ----------
 
 func (s *Server) timerState() any {
 	s.mu.Lock()
@@ -433,22 +433,22 @@ func (s *Server) setTimer(action string, minutes int) error {
 		var t *time.Timer
 		t = time.AfterFunc(d, func() {
 			s.mu.Lock()
-			if s.timer != t { // cancelado/substituído nesse meio tempo
+			if s.timer != t { // cancelled or replaced in the meantime
 				s.mu.Unlock()
 				return
 			}
 			s.timer = nil
 			s.mu.Unlock()
 			s.broadcastTimer()
-			log.Printf("timer disparou: %s", action)
+			log.Printf("timer fired: %s", action)
 			if err := powerAction(action); err != nil {
 				log.Printf("timer: %v", err)
 			}
 		})
 		s.timer = t
-		log.Printf("timer: %s em %d min", action, minutes)
+		log.Printf("timer: %s in %d min", action, minutes)
 	} else {
-		log.Printf("timer cancelado")
+		log.Printf("timer cancelled")
 	}
 	s.mu.Unlock()
 	s.broadcastTimer()

@@ -1,6 +1,6 @@
 node_modules/
 dist/
-# gerados pelo build (interface embutida e ícone do .exe)
+# build outputs (embedded web UI and .exe icon resources)
 server/webdist/
 server/*.syso
 *.ico

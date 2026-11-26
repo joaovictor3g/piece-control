@@ -30,7 +30,7 @@ var (
 	procSetSuspendState = powrprof.NewProc("SetSuspendState")
 )
 
-// ---------- Estruturas do SendInput (layout idêntico ao INPUT do Win32) ----------
+// ---------- SendInput structs (same layout as Win32 INPUT) ----------
 
 const (
 	inputMouse    = 0
@@ -74,7 +74,7 @@ type keybdData struct {
 type keybdInputT struct {
 	Type uint32
 	Ki   keybdData
-	_    [8]byte // completa o tamanho da union (MOUSEINPUT é o maior membro)
+	_    [8]byte // pads to the union's size (MOUSEINPUT is the largest member)
 }
 
 func init() {
@@ -124,7 +124,7 @@ func inputButton(b string, down bool) {
 	}
 }
 
-// ---------- Teclado ----------
+// ---------- Keyboard ----------
 
 var vkNames = map[string]uint16{
 	"backspace": 0x08, "tab": 0x09, "enter": 0x0D, "esc": 0x1B, "space": 0x20,
@@ -138,7 +138,7 @@ var vkNames = map[string]uint16{
 	"plus": 0xBB, "minus": 0xBD,
 }
 
-// Teclas "estendidas" precisam da flag, senão setas/Home/End viram teclas do numpad.
+// "Extended" keys need the flag, otherwise arrows/Home/End act as numpad keys.
 var extendedVK = map[uint16]bool{
 	0x21: true, 0x22: true, 0x23: true, 0x24: true, 0x25: true, 0x26: true, 0x27: true, 0x28: true,
 	0x2C: true, 0x2D: true, 0x2E: true, 0x5B: true, 0x5D: true,
@@ -177,7 +177,7 @@ func keyEvent(vk uint16, up bool) keybdInputT {
 	return keybdInputT{Type: inputKeyboard, Ki: keybdData{Vk: vk, Scan: uint16(scan), Flags: flags}}
 }
 
-// inputCombo pressiona as teclas em ordem e solta na ordem inversa (ex.: ctrl+shift+tab).
+// inputCombo presses keys in order and releases them in reverse (e.g. ctrl+shift+tab).
 func inputCombo(keys []string) error {
 	if len(keys) == 0 || len(keys) > 5 {
 		return fmt.Errorf("atalho inválido")
@@ -201,7 +201,7 @@ func inputCombo(keys []string) error {
 	return nil
 }
 
-// inputText digita qualquer texto (acentos, emoji…) como Unicode, sem depender do layout do teclado.
+// inputText types any text (accents, emoji…) as Unicode, independent of the keyboard layout.
 func inputText(s string) {
 	var ins []keybdInputT
 	for _, r := range s {
@@ -225,7 +225,7 @@ func inputText(s string) {
 	sendKeys(ins)
 }
 
-// ---------- Energia ----------
+// ---------- Power ----------
 
 func runHidden(name string, args ...string) error {
 	cmd := exec.Command(name, args...)
@@ -260,7 +260,7 @@ func powerAction(a string) error {
 	return nil
 }
 
-// ---------- Abrir sites e programas ----------
+// ---------- Opening sites and programs ----------
 
 func shellExecute(verb, file, args string, show int32) error {
 	var argsPtr *uint16
@@ -279,7 +279,7 @@ func openTarget(target, args string) error {
 	return shellExecute("open", target, args, windows.SW_SHOWNORMAL)
 }
 
-// ---------- Início automático (HKCU\...\Run, não precisa de administrador) ----------
+// ---------- Autostart (HKCU\...\Run, no admin rights needed) ----------
 
 const (
 	runKeyPath = `Software\Microsoft\Windows\CurrentVersion\Run`
@@ -325,13 +325,13 @@ func allowFirewall() error {
 	rule := `name="Controle Remoto"`
 	cmd := fmt.Sprintf(`/c netsh advfirewall firewall delete rule %s >nul & netsh advfirewall firewall add rule %s dir=in action=allow program="%s" enable=yes profile=private,domain remoteip=localsubnet`,
 		rule, rule, exePath())
-	return shellExecute("runas", "cmd.exe", cmd, windows.SW_HIDE) // "runas" = pede permissão de administrador
+	return shellExecute("runas", "cmd.exe", cmd, windows.SW_HIDE) // "runas" = asks for admin rights
 }
 
-// ---------- Bandeja do sistema ----------
+// ---------- System tray ----------
 
 func runUI(app *App) {
-	// Se o .exe mudou de lugar, atualiza o caminho do início automático
+	// If the .exe was moved, update the autostart path
 	if v, ok := autostartValue(); ok && !strings.Contains(strings.ToLower(v), strings.ToLower(exePath())) {
 		setAutostart(true)
 	}
@@ -342,7 +342,7 @@ func onTrayReady(app *App) {
 	systray.SetIcon(iconICO())
 	systray.SetTooltip(fmt.Sprintf("Controle Remoto %s — porta %d", version, app.Cfg.Port))
 	openPair := func() { openTarget(app.PairURL, "") }
-	systray.SetOnTapped(openPair) // clique esquerdo mostra o QR; o direito abre o menu
+	systray.SetOnTapped(openPair) // left click shows the QR page; right click opens the menu
 
 	mPair := systray.AddMenuItem("Conectar celular (QR code)", "Mostra o QR code para escanear com o celular")
 	systray.AddSeparator()
@@ -387,7 +387,7 @@ func onTrayReady(app *App) {
 	}()
 }
 
-// ---------- Log e erros (o .exe não tem janela de console) ----------
+// ---------- Logging and errors (the .exe has no console window) ----------
 
 func logPath() string { return filepath.Join(configDir(), "controle-remoto.log") }
 

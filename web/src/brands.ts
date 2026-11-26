@@ -5,7 +5,7 @@ import {
   siYoutubemusic,
 } from "simple-icons";
 
-/** Como desenhar o "ícone de app" de um atalho. */
+/** How to draw a shortcut's "app icon". */
 export type Tile =
   | { kind: "svg"; path: string; bg: string; fg: string }
   | { kind: "text"; text: string; bg: string; fg: string }
@@ -16,7 +16,7 @@ type Entry = { id: string; match: RegExp; tile: Tile };
 const svg = (path: string, bg: string, fg = "#fff"): Tile => ({ kind: "svg", path, bg, fg });
 const text = (t: string, bg: string, fg = "#fff"): Tile => ({ kind: "text", text: t, bg, fg });
 
-// Ordem importa: o primeiro que casar ganha (YouTube Music antes de YouTube).
+// Order matters: the first match wins (YouTube Music before YouTube).
 const ENTRIES: Entry[] = [
   { id: "youtubemusic", match: /music\.youtube\.com/, tile: svg(siYoutubemusic.path, "#ff0000") },
   { id: "youtube", match: /youtube\.com|youtu\.be/, tile: svg(siYoutube.path, "#ff0000") },
@@ -46,7 +46,7 @@ const ENTRIES: Entry[] = [
   { id: "steam", match: /^steam:|steampowered\.com|steam\.exe/i, tile: svg(siSteam.path, "#171a21") },
   { id: "chrome", match: /chrome\.exe/i, tile: svg(siGooglechrome.path, "#ffffff", "#4285f4") },
   { id: "firefox", match: /firefox\.exe/i, tile: svg(siFirefoxbrowser.path, "#20123a", "#ff7139") },
-  // Marcas que não estão no simple-icons: cor da marca + nome
+  // Brands missing from simple-icons: brand color + name
   { id: "primevideo", match: /primevideo\.com|amazon\.[^/]+\/.*video/, tile: text("prime", "#00a8e1") },
   { id: "disneyplus", match: /disneyplus\.com/, tile: text("Disney+", "#0b1f5c") },
   { id: "globoplay", match: /globoplay/, tile: text("globo", "#fb0234") },
@@ -65,7 +65,7 @@ export function tileFor(app: { name: string; target?: string; icon?: string }): 
   return { kind: "lucide", icon: "app-window", bg: "#1f2433", fg: "#9fb3d9" };
 }
 
-/** Gera o HTML do quadradinho do app (sem dados do usuário: só caminhos/cores fixos daqui). */
+/** Builds the app tile HTML (no user data: only the fixed paths/colors defined here). */
 export function tileHTML(tile: Tile): string {
   const style = `background:${tile.bg};color:${tile.fg}`;
   const inner =

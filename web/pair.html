@@ -8,7 +8,7 @@
     <script type="module" src="/src/pair.ts"></script>
   </head>
   <body class="min-h-dvh overflow-x-hidden font-sans text-white antialiased">
-    <!-- Fundo animado -->
+    <!-- Animated background -->
     <div class="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
       <div class="blob absolute -top-[20vmax] -left-[10vmax] size-[55vmax] rounded-full bg-[#6a59f0]/25 blur-[120px]"></div>
       <div class="blob blob-2 absolute -right-[15vmax] -bottom-[25vmax] size-[60vmax] rounded-full bg-[#2b7fff]/15 blur-[140px]"></div>
@@ -16,7 +16,7 @@
     </div>
 
     <div class="mx-auto flex min-h-dvh max-w-6xl flex-col px-6 lg:px-12">
-      <!-- Topo -->
+      <!-- Header -->
       <header class="flex flex-wrap items-center gap-4 py-6">
         <img src="/icon.svg" class="size-11 drop-shadow-[0_10px_25px_#6a59f088]" alt="" />
         <div class="mr-auto leading-tight">
@@ -31,7 +31,7 @@
       </header>
 
       <main class="flex flex-1 flex-col justify-center pb-12">
-        <!-- 1ª vez: criar senha -->
+        <!-- First run: create password -->
         <section data-view="setup" class="view mx-auto w-full max-w-lg">
           <div class="card flex flex-col gap-6 p-8 lg:p-10">
             <div class="grid size-14 place-items-center rounded-2xl bg-[#7c6cff]/20 text-[#b0a6ff]">
@@ -50,7 +50,7 @@
           </div>
         </section>
 
-        <!-- Conectar -->
+        <!-- Connect -->
         <section data-view="connect" class="view flex-col gap-10 lg:flex-row lg:items-center lg:gap-20">
           <div class="flex flex-col items-center gap-5">
             <div class="relative">
@@ -89,7 +89,7 @@
           </div>
         </section>
 
-        <!-- Celulares pareados -->
+        <!-- Paired phones -->
         <section data-view="devices" class="view mx-auto w-full max-w-3xl flex-col gap-6">
           <div class="flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -105,7 +105,7 @@
           </div>
         </section>
 
-        <!-- Trocar senha -->
+        <!-- Change password -->
         <section data-view="password" class="view mx-auto w-full max-w-lg">
           <div class="card flex flex-col gap-6 p-8 lg:p-10">
             <div>
@@ -127,7 +127,7 @@
       </main>
     </div>
 
-    <!-- Sucesso -->
+    <!-- Success -->
     <div id="success" class="pointer-events-none fixed inset-0 z-10 grid place-items-center bg-[#09090e]/85 opacity-0 backdrop-blur-md transition-opacity duration-500">
       <div class="flex scale-90 flex-col items-center gap-6 text-center transition-transform duration-500" id="success-card">
         <div class="grid size-32 place-items-center rounded-full bg-[#3ddc97]/15 ring-8 ring-[#3ddc97]/10">

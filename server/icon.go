@@ -6,10 +6,10 @@ import (
 	"math"
 )
 
-// iconICO desenha o ícone (quadrado arredondado roxo com um "play") e devolve um .ico 32x32.
-// Gerado em código para o projeto não precisar de arquivos binários.
+// iconICO draws the icon (purple rounded square with a "play" glyph) and returns a 32x32 .ico.
+// Generated in code so the project needs no binary assets.
 func iconICO() []byte {
-	const size, ss = 32, 4 // ss = supersampling para bordas suaves
+	const size, ss = 32, 4 // ss = supersampling for smooth edges
 	pixels := make([]byte, 0, size*size*4)
 
 	inRoundRect := func(x, y float64) bool {
@@ -27,7 +27,7 @@ func iconICO() []byte {
 		return !(neg && pos)
 	}
 
-	// Linhas de baixo para cima, como o formato DIB exige; canais em BGRA.
+	// Rows bottom-up, as the DIB format requires; channels in BGRA order.
 	for row := size - 1; row >= 0; row-- {
 		for col := 0; col < size; col++ {
 			var cover, tri float64
@@ -47,7 +47,7 @@ func iconICO() []byte {
 				pixels = append(pixels, 0, 0, 0, 0)
 				continue
 			}
-			t := (float64(col) + float64(row)) / (2 * size) // gradiente diagonal #8b7dff → #5b4be0
+			t := (float64(col) + float64(row)) / (2 * size) // diagonal gradient #8b7dff → #5b4be0
 			r := 0x8b + (0x5b-0x8b)*t
 			g := 0x7d + (0x4b-0x7d)*t
 			b := 0xff + (0xe0-0xff)*t
@@ -57,7 +57,7 @@ func iconICO() []byte {
 		}
 	}
 
-	andMask := make([]byte, size*4) // 1 bit por pixel, linhas alinhadas em 32 bits; zerado = usa o alfa
+	andMask := make([]byte, size*4) // 1 bit per pixel, rows padded to 32 bits; all zero = use the alpha channel
 	imgSize := 40 + len(pixels) + len(andMask)
 
 	var buf bytes.Buffer
@@ -72,7 +72,7 @@ func iconICO() []byte {
 	w(uint16(32))
 	w(uint32(imgSize))
 	w(uint32(6 + 16))
-	// BITMAPINFOHEADER (altura dobrada: imagem + máscara)
+	// BITMAPINFOHEADER (double height: image + mask)
 	w(uint32(40))
 	w(int32(size))
 	w(int32(size * 2))

@@ -7,10 +7,10 @@ type Status = { clients: number; pairings: number; devices: Device[] };
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel)!;
 
-// Ícone do app desenhado no centro do QR (o QR usa correção de erro alta para aguentar isso)
+// App icon drawn in the middle of the QR (the QR uses high error correction to tolerate it)
 const LOGO = `<defs><linearGradient id="lg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8b7dff"/><stop offset="1" stop-color="#5b4be0"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#lg)"/><path d="M25 19.5v25a2 2 0 0 0 3 1.7l20-12.5a2 2 0 0 0 0-3.4l-20-12.5a2 2 0 0 0-3 1.7z" fill="#fff"/>`;
 
-/** Desenha o QR em SVG: pontos arredondados, "olhos" estilizados e logo no meio. */
+/** Draws the QR as SVG: rounded dots, styled finder "eyes" and the logo in the middle. */
 function qrSVG(rows: string[]): string {
   const n = rows.length;
   const finder = (x: number, y: number) => (x < 7 && y < 7) || (x >= n - 7 && y < 7) || (x < 7 && y >= n - 7);
@@ -68,7 +68,7 @@ function showView(name: string) {
 }
 window.addEventListener("hashchange", () => showView(location.hash.slice(1)));
 
-// ---------- Formulários de senha ----------
+// ---------- Password forms ----------
 function bindPasswordForm(form: HTMLFormElement, onDone: () => void) {
   const error = $(".form-error", form);
   const ok = form.querySelector<HTMLElement>(".form-ok");
@@ -102,7 +102,7 @@ function bindPasswordForm(form: HTMLFormElement, onDone: () => void) {
   });
 }
 
-// ---------- Celulares ----------
+// ---------- Phones ----------
 function renderDevices(devices: Device[]) {
   $("#dev-count").textContent = String(devices.length);
   $("#device-empty").classList.toggle("hidden", devices.length > 0);
@@ -128,7 +128,7 @@ function renderDevices(devices: Device[]) {
             } · pareado em ${new Date(d.created).toLocaleDateString("pt-BR")}</p>
           </div>
           <button class="btn-ghost shrink-0 text-[#ff8a96]">Remover</button>`;
-        $(".name", li).textContent = d.name; // nome vem do celular: texto puro, nunca HTML
+        $(".name", li).textContent = d.name; // the name comes from the phone: plain text, never HTML
         $("button", li).addEventListener("click", async () => {
           if (!confirm(`Remover "${d.name}"? Ele vai precisar da senha para conectar de novo.`)) return;
           await api(`/api/devices/${encodeURIComponent(d.id)}`, { method: "DELETE" });
@@ -146,7 +146,7 @@ $("#remove-all").addEventListener("click", async () => {
   refreshStatus();
 });
 
-// ---------- Status ao vivo (comemora quando um celular novo pareia) ----------
+// ---------- Live status (celebrates when a new phone pairs) ----------
 let baseline: number | null = null;
 async function refreshStatus() {
   try {
@@ -166,7 +166,7 @@ async function refreshStatus() {
 }
 $("#success-close").addEventListener("click", () => document.body.classList.remove("paired"));
 
-// ---------- Início ----------
+// ---------- Startup ----------
 async function main() {
   let info: PairInfo;
   try {
@@ -197,7 +197,7 @@ async function main() {
       $("#url").textContent = info.urls[i].url;
       document.querySelectorAll<HTMLElement>("[data-ip]").forEach((b) => b.classList.toggle("is-on", Number(b.dataset.ip) === i));
     };
-    // PC com mais de uma rede (cabo + Wi-Fi, VPN…): deixa escolher qual IP vai no QR
+    // PC on more than one network (cable + Wi-Fi, VPN…): let the user pick which IP goes in the QR
     if (info.urls.length > 1) {
       const list = $("#ips");
       list.classList.replace("hidden", "flex");

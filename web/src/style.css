@@ -29,7 +29,7 @@ body {
 textarea, input { -webkit-user-select: text; user-select: text; }
 button { cursor: pointer; }
 
-/* ---------- Tecla "física" de controle remoto ---------- */
+/* ---------- Physical-looking remote key ---------- */
 @utility key {
   position: relative;
   overflow: hidden;
@@ -57,7 +57,7 @@ button { cursor: pointer; }
   & svg { width: 1.3rem; height: 1.3rem; stroke-width: 2.2; }
 }
 
-/* Botão de destaque (OK, play) */
+/* Accent key (OK, play) */
 @utility key-accent {
   color: #fff;
   background: linear-gradient(180deg, #8f81ff 0%, #6a59f0 100%);
@@ -106,7 +106,7 @@ button { cursor: pointer; }
     0 0 0 1px #262634,
     0 24px 50px -20px #000;
 }
-/* linhas diagonais separando as 4 direções */
+/* diagonal lines between the 4 directions */
 .dpad::before {
   content: "";
   position: absolute;
@@ -142,7 +142,7 @@ button { cursor: pointer; }
   letter-spacing: 0.05em;
 }
 
-/* ---------- Rocker (volume / rolagem) ---------- */
+/* ---------- Rocker (volume / scroll) ---------- */
 .rocker {
   display: flex;
   flex-direction: column;
@@ -169,7 +169,7 @@ button { cursor: pointer; }
   }
 }
 
-/* ---------- Ícones de app ---------- */
+/* ---------- App tiles ---------- */
 .app-tile {
   display: grid;
   place-items: center;
@@ -181,7 +181,7 @@ button { cursor: pointer; }
 }
 button:active > .app-tile { transform: scale(0.92); }
 
-/* ---------- Segure para confirmar ---------- */
+/* ---------- Hold to confirm ---------- */
 [data-hold]::after {
   content: "";
   position: absolute;
@@ -204,7 +204,7 @@ button:active > .app-tile { transform: scale(0.92); }
 #scroll-strip { touch-action: none; }
 #scroll-strip.active { background: #7c6cff22; border-color: #7c6cff88; }
 
-/* ---------- Abas ---------- */
+/* ---------- Tabs ---------- */
 [data-tab-panel] { display: none; }
 [data-tab-panel].active { display: flex; animation: panel-in 180ms ease-out; }
 @keyframes panel-in { from { opacity: 0; transform: translateY(6px); } }
@@ -213,7 +213,7 @@ button:active > .app-tile { transform: scale(0.92); }
 [data-tab].active .tab-pill { background: #7c6cff2e; color: var(--color-accent-2); }
 [data-tab].active { color: #fff; }
 
-/* Modificadores do teclado (Ctrl/Alt/Shift/Win) ligados */
+/* Active keyboard modifiers (Ctrl/Alt/Shift/Win) */
 [data-mod].is-on {
   color: #fff;
   background: linear-gradient(180deg, #8f81ff 0%, #6a59f0 100%);
