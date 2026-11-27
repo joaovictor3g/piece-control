@@ -21,10 +21,14 @@ import (
 )
 
 type Server struct {
-	host     string
-	limiter  *limiter
-	adminKey string        // per-launch secret for the PC management page
-	pwCheck  chan struct{} // allows one bcrypt check at a time
+	host         string
+	limiter      *limiter      // phone pairing attempts
+	adminLimiter *limiter      // current-password checks on the PC page (separate: a LAN attacker can't lock it)
+	adminKey     string        // per-launch secret for the PC management page
+	pwCheck      chan struct{} // allows one bcrypt check at a time
+	codes        *codeBook     // single-use pairing codes shown on the PC
+	tickets      *ticketBook   // one-time tickets that open the PC page
+	failures     failureLog    // recent failed pairing attempts, shown on the PC page
 
 	mu       sync.Mutex // guards cfg, cfgStat, clients and the timer
 	cfg      *Config
@@ -70,7 +74,8 @@ func NewServer(cfg *Config, adminKey string) *Server {
 	host, _ := os.Hostname()
 	s := &Server{
 		cfg: cfg, host: host, adminKey: adminKey,
-		clients: map[*client]bool{}, limiter: newLimiter(), pwCheck: make(chan struct{}, 1),
+		clients: map[*client]bool{}, limiter: newLimiter(), adminLimiter: newLimiter(),
+		pwCheck: make(chan struct{}, 1), codes: &codeBook{}, tickets: newTicketBook(),
 	}
 	s.cfgStat = statConfig()
 	return s
@@ -94,10 +99,12 @@ func statConfig() fileStamp {
 // refreshLocked reloads config.json if it was edited by hand, so manual changes (shortcuts,
 // removing a phone, tailscaleOnly…) take effect and are never overwritten by stale memory.
 // The listening port only changes on restart.
-func (s *Server) refreshLocked() {
+// It returns the open sessions the new file no longer allows (phone removed, Tailscale-only turned
+// on…); the caller drops them after releasing the lock.
+func (s *Server) refreshLocked() (revoked []*client) {
 	st := statConfig()
 	if st == s.cfgStat {
-		return
+		return nil
 	}
 	fresh, err := readConfigFile()
 	if err != nil || fresh == nil {
@@ -105,7 +112,7 @@ func (s *Server) refreshLocked() {
 			log.Printf("config.json has an error, keeping the previous settings: %v", err)
 		}
 		s.cfgStat = st
-		return
+		return nil
 	}
 	port := s.cfg.Port
 	changed := fresh.normalize()
@@ -114,12 +121,39 @@ func (s *Server) refreshLocked() {
 	if changed {
 		s.saveLocked()
 	}
+	for c := range s.clients {
+		if !s.sessionAllowedLocked(c.deviceID, c.viaTailscale) {
+			revoked = append(revoked, c)
+		}
+	}
+	return revoked
+}
+
+// sessionAllowedLocked: the device still exists and the current mode still allows its path.
+func (s *Server) sessionAllowedLocked(deviceID string, viaTailscale bool) bool {
+	if s.cfg.TailscaleOnly && !viaTailscale {
+		return false
+	}
+	for _, d := range s.cfg.Devices {
+		if d.ID == deviceID {
+			return true
+		}
+	}
+	return false
+}
+
+func dropClients(list []*client, code, msg string) {
+	for _, c := range list {
+		c.write(map[string]string{"t": "error", "code": code, "msg": msg})
+		c.conn.Close()
+	}
 }
 
 func (s *Server) refresh() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.refreshLocked()
+	revoked := s.refreshLocked()
+	s.mu.Unlock()
+	dropClients(revoked, "auth", "celular removido")
 }
 
 func (s *Server) saveLocked() error {
@@ -131,12 +165,14 @@ func (s *Server) saveLocked() error {
 // mutate applies a change on top of the latest file contents and saves it if fn reports a change.
 func (s *Server) mutate(fn func(cfg *Config) bool) error {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.refreshLocked()
-	if !fn(s.cfg) {
-		return nil
+	revoked := s.refreshLocked()
+	var err error
+	if fn(s.cfg) {
+		err = s.saveLocked()
 	}
-	return s.saveLocked()
+	s.mu.Unlock()
+	dropClients(revoked, "auth", "celular removido")
+	return err
 }
 
 func (s *Server) shortcuts() []Shortcut {
@@ -156,7 +192,7 @@ func (s *Server) Routes() http.Handler {
 
 	mux := http.NewServeMux()
 	mux.Handle("/", files)
-	mux.HandleFunc("GET /api/ping", func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, "controle-remoto") })
+	mux.HandleFunc("GET /api/ping", s.handlePing)
 
 	// Phone
 	mux.HandleFunc("GET /api/info", s.handleInfo)
@@ -168,11 +204,18 @@ func (s *Server) Routes() http.Handler {
 		r.URL.Path = "/pair.html"
 		files.ServeHTTP(w, r)
 	})
+	mux.HandleFunc("POST /api/admin/session", s.handleAdminSession)
+	mux.HandleFunc("GET /api/admin/ticket", s.adminOnly(s.handleAdminTicket))
+	mux.HandleFunc("GET /api/pair/code", s.adminOnly(s.handlePairCode))
 	mux.HandleFunc("GET /api/pair", s.adminOnly(s.handlePairInfo))
 	mux.HandleFunc("GET /api/pair/qr", s.adminOnly(s.handlePairQR))
 	mux.HandleFunc("GET /api/pair/status", s.adminOnly(s.handlePairStatus))
 	mux.HandleFunc("POST /api/password", s.adminOnly(s.handleSetPassword))
 	mux.HandleFunc("POST /api/settings", s.adminOnly(s.handleSettings))
+	mux.HandleFunc("POST /api/tailscale/refresh", s.adminOnly(func(w http.ResponseWriter, r *http.Request) {
+		tailscaleTLS.refresh()
+		writeJSON(w, 200, tailscaleTLS.status())
+	}))
 	mux.HandleFunc("DELETE /api/devices/{id}", s.adminOnly(s.handleRemoveDevice))
 	return securityHeaders(s.guard(mux))
 }
@@ -204,8 +247,24 @@ func readJSON(w http.ResponseWriter, r *http.Request, v any) error {
 
 // ---------- Phone pairing ----------
 
+// handleInfo is public, so the PC's name (often the owner's name) is only revealed to someone holding a
+// valid pairing code, i.e. who can see the PC screen.
 func (s *Server) handleInfo(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, 200, map[string]any{"host": s.host, "passwordSet": s.passwordSet()})
+	resp := map[string]any{"passwordSet": s.passwordSet(), "codeValid": false}
+	if c := r.URL.Query().Get("c"); c != "" && s.codes.valid(c) {
+		resp["host"], resp["codeValid"] = s.host, true
+	}
+	writeJSON(w, 200, resp)
+}
+
+// handlePing identifies this app; with ?n=<nonce> it proves knowledge of this user's admin key, so a
+// second launch can tell our own instance from a program squatting the port.
+func (s *Server) handlePing(w http.ResponseWriter, r *http.Request) {
+	resp := map[string]string{"app": "piece-control"}
+	if n := r.URL.Query().Get("n"); n != "" && len(n) <= 64 {
+		resp["proof"] = pingProof(s.adminKey, n)
+	}
+	writeJSON(w, 200, resp)
 }
 
 func pathOf(r *http.Request) string {
@@ -225,12 +284,15 @@ func (s *Server) handlePairDevice(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 429, map[string]any{"error": "tentativas", "retryAfter": int(wait.Seconds()) + 1})
 		return
 	}
-	var body struct{ Name, Password, PublicKey string }
+	var body struct{ Name, Password, PublicKey, KeyType, Code string }
 	if err := readJSON(w, r, &body); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "pedido inválido"})
 		return
 	}
-	if _, ok := parsePublicKey(body.PublicKey); !ok {
+	if body.KeyType == "" {
+		body.KeyType = keyEd25519
+	}
+	if !validPublicKey(body.KeyType, body.PublicKey) {
 		writeJSON(w, 400, map[string]string{"error": "chave do celular inválida"})
 		return
 	}
@@ -238,13 +300,27 @@ func (s *Server) handlePairDevice(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 409, map[string]string{"error": "sem-senha"})
 		return
 	}
-	// Count the attempt before checking the password, atomically: requests held open and released
+	// Count the attempt before checking anything, atomically: requests held open and released
 	// together can't get more guesses than the limit.
 	if wait := s.limiter.begin(key); wait > 0 {
 		writeJSON(w, 429, map[string]any{"error": "tentativas", "retryAfter": int(wait.Seconds()) + 1})
 		return
 	}
-	if !s.checkPassword(r.Context(), body.Password) {
+	// A valid code from the PC screen comes first: without it no password is even checked.
+	if !s.codes.valid(body.Code) {
+		s.failures.add(key, "código")
+		logLimited("invalid pairing code from %s", key)
+		writeJSON(w, 403, map[string]string{"error": "codigo"})
+		return
+	}
+	passwordOK := s.checkPassword(r.Context(), body.Password)
+	if !s.codes.redeem(body.Code, passwordOK) && passwordOK {
+		// the code expired or was used while we were checking the password
+		writeJSON(w, 403, map[string]string{"error": "codigo"})
+		return
+	}
+	if !passwordOK {
+		s.failures.add(key, "senha")
 		logLimited("wrong password from %s", key)
 		resp := map[string]any{"error": "senha"}
 		if wait := s.limiter.blocked(key); wait > 0 {
@@ -261,7 +337,7 @@ func (s *Server) handlePairDevice(w http.ResponseWriter, r *http.Request) {
 	if path == "tailscale" && !strings.Contains(strings.ToLower(name), "tailscale") {
 		name += " · Tailscale"
 	}
-	dev, err := s.addDevice(name, body.PublicKey, path)
+	dev, err := s.addDevice(name, body.KeyType, body.PublicKey, path)
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
@@ -276,7 +352,7 @@ func (s *Server) handlePairDevice(w http.ResponseWriter, r *http.Request) {
 type pairURL struct {
 	IP   string `json:"ip"`
 	URL  string `json:"url"`
-	Kind string `json:"kind"` // "tailscale" (encrypted) or "lan"
+	Kind string `json:"kind"` // "tailscale-https", "tailscale" (encrypted tunnel) or "lan"
 }
 
 // The QR only carries the PC's address; whoever scans it still needs the password.
@@ -284,6 +360,9 @@ type pairURL struct {
 func (s *Server) pairURLs() []pairURL {
 	out := []pairURL{}
 	port := s.port()
+	if name := tailscaleTLS.host(); name != "" && len(currentNet().tsIPs) > 0 {
+		out = append(out, pairURL{IP: name, URL: fmt.Sprintf("https://%s:%d/", name, port+1), Kind: "tailscale-https"})
+	}
 	for _, ip := range currentNet().tsIPs {
 		if v4 := ip.To4(); v4 != nil {
 			out = append(out, pairURL{IP: v4.String(), URL: fmt.Sprintf("http://%s:%d/", v4, port), Kind: "tailscale"})
@@ -339,8 +418,36 @@ func (s *Server) handlePairInfo(w http.ResponseWriter, r *http.Request) {
 		"tailscale": map[string]any{
 			"detected": len(currentNet().tsIPs) > 0,
 			"only":     s.tailscaleOnly(),
+			"https":    tailscaleTLS.status(),
 		},
+		"failures": s.failures.recent(),
 	})
+}
+
+// handleAdminSession trades a one-time ticket (from the tray) for this launch's admin key.
+// Only from the PC itself, on localhost, from the page's own origin.
+func (s *Server) handleAdminSession(w http.ResponseWriter, r *http.Request) {
+	host := hostOnly(r.Host)
+	if !remoteIP(r).IsLoopback() || (host != "localhost" && host != "127.0.0.1" && host != "::1") ||
+		r.Header.Get("Origin") == "" || !sameOrigin(r) || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		writeJSON(w, 403, map[string]string{"error": "requisição recusada"})
+		return
+	}
+	var body struct{ Ticket string }
+	if readJSON(w, r, &body) != nil || !s.tickets.redeem(body.Ticket) {
+		writeJSON(w, 401, map[string]string{"error": "admin"})
+		return
+	}
+	writeJSON(w, 200, map[string]string{"key": s.adminKey})
+}
+
+func (s *Server) handleAdminTicket(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, map[string]string{"ticket": s.tickets.issue()})
+}
+
+func (s *Server) handlePairCode(w http.ResponseWriter, r *http.Request) {
+	code, expires := s.codes.current()
+	writeJSON(w, 200, map[string]any{"code": code, "display": formatCode(code), "expires": expires})
 }
 
 func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
@@ -364,11 +471,12 @@ func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
 func (s *Server) handlePairQR(w http.ResponseWriter, r *http.Request) {
 	urls := s.pairURLs()
 	i, _ := strconv.Atoi(r.URL.Query().Get("i"))
-	if i < 0 || i >= len(urls) {
+	code := normalizeCode(r.URL.Query().Get("c"))
+	if i < 0 || i >= len(urls) || !s.codes.valid(code) {
 		http.NotFound(w, r)
 		return
 	}
-	q, err := qrcode.New(urls[i].URL, qrcode.High)
+	q, err := qrcode.New(urls[i].URL+"#c="+code, qrcode.High)
 	if err != nil {
 		http.Error(w, err.Error(), 500)
 		return
@@ -393,7 +501,7 @@ func (s *Server) handlePairStatus(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	n := len(s.clients)
 	s.mu.Unlock()
-	writeJSON(w, 200, map[string]any{"clients": n, "pairings": s.pairings.Load(), "devices": s.devicesView()})
+	writeJSON(w, 200, map[string]any{"clients": n, "pairings": s.pairings.Load(), "devices": s.devicesView(), "failures": s.failures.recent()})
 }
 
 // handleSetPassword creates the password (first run) or changes it, which requires the current one.
@@ -409,7 +517,7 @@ func (s *Server) handleSetPassword(w http.ResponseWriter, r *http.Request) {
 	}
 	if s.passwordSet() {
 		key := "admin"
-		if wait := s.limiter.begin(key); wait > 0 {
+		if wait := s.adminLimiter.begin(key); wait > 0 {
 			writeJSON(w, 429, map[string]any{"error": fmt.Sprintf("muitas tentativas, espere %d s", int(wait.Seconds())+1)})
 			return
 		}
@@ -417,7 +525,7 @@ func (s *Server) handleSetPassword(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": "a senha atual está errada"})
 			return
 		}
-		s.limiter.success(key)
+		s.adminLimiter.success(key)
 	}
 	if err := validatePassword(body.Password); err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
@@ -486,10 +594,17 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	c.viaTailscale = path == "tailscale"
 	c.shortcuts = s.shortcuts()
 
-	log.Printf("connected: %q (%s, %s)", dev.Name, r.RemoteAddr, path)
+	// Register under the lock and re-check: a removal that happened after authenticate() but before
+	// registration would otherwise miss this session.
 	s.mu.Lock()
+	if !s.sessionAllowedLocked(dev.ID, c.viaTailscale) {
+		s.mu.Unlock()
+		c.write(map[string]string{"t": "error", "code": "auth", "msg": "celular removido"})
+		return
+	}
 	s.clients[c] = true
 	s.mu.Unlock()
+	log.Printf("connected: %q (%s, %s)", dev.Name, r.RemoteAddr, path)
 	defer func() {
 		s.mu.Lock()
 		delete(s.clients, c)

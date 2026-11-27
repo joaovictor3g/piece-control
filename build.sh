@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds dist/ControleRemoto.exe (Windows x64) and the ARM64 variant from any OS with Go + Node/pnpm.
+# Builds dist/PieceControl.exe (Windows x64) and the ARM64 variant from any OS with Go + Node/pnpm.
 set -euo pipefail
 cd "$(dirname "$0")"
 VERSION="${VERSION:-dev}"
@@ -15,6 +15,6 @@ rm -f dist-icon.ico
 
 echo "→ executables"
 mkdir -p dist
-(cd server && GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H=windowsgui -s -w -X main.version=$VERSION" -o ../dist/ControleRemoto.exe .)
-(cd server && GOOS=windows GOARCH=arm64 go build -trimpath -ldflags "-H=windowsgui -s -w -X main.version=$VERSION" -o ../dist/ControleRemoto-arm64.exe .)
+(cd server && GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-H=windowsgui -s -w -X main.version=$VERSION" -o ../dist/PieceControl.exe .)
+(cd server && GOOS=windows GOARCH=arm64 go build -trimpath -ldflags "-H=windowsgui -s -w -X main.version=$VERSION" -o ../dist/PieceControl-arm64.exe .)
 ls -lh dist

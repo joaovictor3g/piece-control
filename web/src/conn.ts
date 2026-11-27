@@ -45,7 +45,12 @@ export class Conn {
       const msg = JSON.parse(ev.data) as ServerMsg;
       if (msg.t === "challenge") {
         // Prove we're the paired phone by signing the PC's one-time challenge
-        ws.send(JSON.stringify({ t: "auth", id: this.identity.id, sig: signChallenge(this.identity, msg.nonce) }));
+        signChallenge(this.identity, msg.nonce)
+          .then((sig) => ws.send(JSON.stringify({ t: "auth", id: this.identity.id, sig })))
+          .catch(() => {
+            this.setStatus("auth"); // key missing (e.g. browser data cleared): pair again
+            ws.close();
+          });
         return;
       }
       if (msg.t === "hello") {

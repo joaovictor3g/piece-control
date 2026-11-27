@@ -2,7 +2,9 @@ import "./style.css";
 import "./pair.css";
 
 type Device = { id: string; name: string; created: string; lastSeen: string; online: boolean };
-type PairURL = { ip: string; url: string; kind: "tailscale" | "lan" };
+type PairURL = { ip: string; url: string; kind: "tailscale-https" | "tailscale" | "lan" };
+type Failure = { at: string; from: string; reason: string };
+type HttpsStatus = { dnsName: string; cert: boolean; error?: string };
 type PairInfo = {
   host: string;
   version: string;
@@ -12,9 +14,10 @@ type PairInfo = {
   devices: Device[];
   passwordOutdated: boolean;
   minPasswordLen: number;
-  tailscale: { detected: boolean; only: boolean };
+  tailscale: { detected: boolean; only: boolean; https: HttpsStatus };
+  failures: Failure[];
 };
-type Status = { clients: number; pairings: number; devices: Device[] };
+type Status = { clients: number; pairings: number; devices: Device[]; failures: Failure[] };
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel)!;
 
@@ -51,20 +54,30 @@ function qrSVG(rows: string[]): string {
 }
 
 // ---------- Admin key ----------
-// The tray opens this page with a per-launch secret (?k=...). Keep it for this tab only and take it
-// out of the address bar; every API call sends it. Without it the API refuses to answer.
+// The tray opens this page with a one-time ticket (?t=...). We trade it for this launch's session key,
+// keep the key only in this tab (sessionStorage) and remove the ticket from the address bar, so browser
+// history only ever holds dead tickets. Without the key, the API refuses to answer.
 const ADMIN_STORAGE = "cr.admin";
-const urlKey = new URLSearchParams(location.search).get("k");
-if (urlKey) {
-  try {
-    sessionStorage.setItem(ADMIN_STORAGE, urlKey);
-  } catch {}
-  history.replaceState(null, "", location.pathname + location.hash);
-}
-let adminKey = urlKey ?? "";
+let adminKey = "";
 try {
-  adminKey = adminKey || sessionStorage.getItem(ADMIN_STORAGE) || "";
+  adminKey = sessionStorage.getItem(ADMIN_STORAGE) || "";
 } catch {}
+
+async function redeemTicket() {
+  const ticket = new URLSearchParams(location.search).get("t");
+  if (!ticket) return;
+  history.replaceState(null, "", location.pathname + location.hash);
+  const res = await fetch("/api/admin/session", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ticket }),
+  });
+  if (!res.ok) return;
+  adminKey = (await res.json()).key ?? "";
+  try {
+    sessionStorage.setItem(ADMIN_STORAGE, adminKey);
+  } catch {}
+}
 
 class AdminError extends Error {}
 
@@ -149,6 +162,7 @@ function renderTailscale(info: PairInfo) {
   $("#ts-on").classList.toggle("flex", detected);
   $("#ts-hint").classList.toggle("hidden", detected);
   $("#ts-recheck").onclick = () => location.reload();
+  renderHttps(info.tailscale.https, detected);
   const toggle = $<HTMLInputElement>("#ts-only");
   toggle.checked = only;
   toggle.onchange = async () => {
@@ -167,6 +181,32 @@ function renderTailscale(info: PairInfo) {
       error.classList.remove("hidden");
     }
   };
+}
+
+function renderHttps(h: HttpsStatus, detected: boolean) {
+  const card = document.querySelector<HTMLElement>("#https-card");
+  if (!card) return;
+  card.classList.toggle("hidden", !detected);
+  card.classList.toggle("flex", detected);
+  const on = document.querySelector<HTMLElement>("#https-on");
+  const off = document.querySelector<HTMLElement>("#https-off");
+  on?.classList.toggle("hidden", !h.cert);
+  off?.classList.toggle("hidden", h.cert);
+  const name = document.querySelector<HTMLElement>("#https-name");
+  if (name) name.textContent = h.dnsName;
+  const err = document.querySelector<HTMLElement>("#https-error");
+  if (err) err.textContent = h.error ?? "";
+  const recheck = document.querySelector<HTMLButtonElement>("#https-recheck");
+  if (recheck)
+    recheck.onclick = async () => {
+      recheck.disabled = true;
+      recheck.textContent = "Verificando…";
+      try {
+        await api("/api/tailscale/refresh", { method: "POST", body: "{}" });
+      } finally {
+        location.reload();
+      }
+    };
 }
 
 // ---------- Phones ----------
@@ -213,12 +253,47 @@ $("#remove-all").addEventListener("click", async () => {
   refreshStatus();
 });
 
+// ---------- Failed attempts (someone guessing?) ----------
+function renderFailures(list: Failure[]) {
+  const box = document.querySelector<HTMLElement>("#failures");
+  if (!box) return;
+  box.classList.toggle("hidden", list.length === 0);
+  box.classList.toggle("flex", list.length > 0);
+  const title = document.querySelector<HTMLElement>("#failures-title");
+  if (title) title.textContent = `${list.length} tentativa${list.length > 1 ? "s" : ""} de pareamento recusada${list.length > 1 ? "s" : ""} nas últimas 24 h`;
+  const ul = document.querySelector<HTMLElement>("#failures-list");
+  ul?.replaceChildren(
+    ...list.slice(0, 8).map((f) => {
+      const li = document.createElement("li");
+      const when = new Date(f.at).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+      li.textContent = `${when} · ${f.reason === "senha" ? "senha errada" : "código inválido"} · ${f.from}`;
+      return li;
+    }),
+  );
+}
+
+// ---------- Pairing code + QR ----------
+let currentCode = "";
+let showQR: (i: number) => Promise<void> = async () => {};
+let selectedURL = 0;
+
+async function refreshCode() {
+  const c = await api<{ code: string; display: string }>("/api/pair/code");
+  if (c.code === currentCode) return;
+  currentCode = c.code;
+  const el = document.querySelector<HTMLElement>("#pair-code-display");
+  if (el) el.textContent = c.display;
+  await showQR(selectedURL);
+}
+
 // ---------- Live status (celebrates when a new phone pairs) ----------
 let baseline: number | null = null;
 async function refreshStatus() {
   try {
     const st = await api<Status>("/api/pair/status");
     renderDevices(st.devices);
+    renderFailures(st.failures);
+    await refreshCode(); // a used/expiring code is replaced: the QR follows
     $("#waiting-text").textContent =
       st.clients > 0 ? `${st.clients} celular${st.clients > 1 ? "es" : ""} conectado${st.clients > 1 ? "s" : ""}` : "Aguardando o celular…";
     if (baseline == null) baseline = st.pairings;
@@ -235,6 +310,7 @@ $("#success-close").addEventListener("click", () => document.body.classList.remo
 
 // ---------- Startup ----------
 async function main() {
+  await redeemTicket();
   let info: PairInfo;
   try {
     info = await api<PairInfo>("/api/pair");
@@ -268,10 +344,12 @@ async function main() {
   } else {
     const show = async (i: number) => {
       const u = info.urls[i];
-      const qr = await api<{ rows: string[] }>(`/api/pair/qr?i=${i}`);
+      selectedURL = i;
+      if (!currentCode) return;
+      const qr = await api<{ rows: string[] }>(`/api/pair/qr?i=${i}&c=${encodeURIComponent(currentCode)}`);
       $("#qr").innerHTML = qrSVG(qr.rows);
       $("#url").textContent = u.url;
-      const ts = u.kind === "tailscale";
+      const ts = u.kind !== "lan";
       $("#step1").innerHTML = ts
         ? 'Tailscale <b class="text-white">ligado no celular</b> (mesma conta)'
         : 'Celular no <b class="text-white">mesmo Wi-Fi</b> deste PC';
@@ -280,7 +358,12 @@ async function main() {
       badge.className = `flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-bold ${
         ts ? "bg-[#3ddc97]/15 text-[#7ff0bf]" : "bg-white/8 text-white/60"
       }`;
-      badge.textContent = ts ? "🔒 Conexão criptografada (Tailscale)" : "Wi-Fi de casa · sem criptografia";
+      badge.textContent =
+        u.kind === "tailscale-https"
+          ? "🔒 HTTPS + Tailscale · o mais seguro"
+          : ts
+            ? "🔒 Conexão criptografada (Tailscale)"
+            : "Wi-Fi de casa · sem criptografia";
       document.querySelectorAll<HTMLElement>("[data-ip]").forEach((b) => b.classList.toggle("is-on", Number(b.dataset.ip) === i));
     };
     // Let the user pick which address goes in the QR: Tailscale (encrypted) or each Wi-Fi/cable network
@@ -291,13 +374,16 @@ async function main() {
         const b = document.createElement("button");
         b.dataset.ip = String(i);
         b.className = "ip-chip";
-        b.textContent = u.kind === "tailscale" ? `🔒 Tailscale · ${u.ip}` : `Wi-Fi · ${u.ip}`;
+        b.textContent =
+          u.kind === "tailscale-https" ? `🔒 HTTPS · ${u.ip.split(".")[0]}` : u.kind === "tailscale" ? `🔒 Tailscale · ${u.ip}` : `Wi-Fi · ${u.ip}`;
         b.addEventListener("click", () => show(i));
         list.append(b);
       });
     }
-    await show(0);
+    showQR = show;
+    await refreshCode();
   }
+  renderFailures(info.failures);
 
   refreshStatus();
   setInterval(refreshStatus, 1500);

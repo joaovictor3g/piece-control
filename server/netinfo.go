@@ -35,32 +35,60 @@ func primaryIPv4() string {
 	return c.LocalAddr().(*net.UDPAddr).IP.String()
 }
 
-// lanAdapter reports whether an adapter counts as the home network: not virtual, or virtual but
-// carrying the default route (e.g. a Hyper-V external switch "vEthernet" that IS the real LAN).
-func lanAdapter(iface net.Interface, addrs []net.Addr, primary string) bool {
-	if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
-		return false
-	}
-	if !isVirtualAdapter(iface.Name) {
-		return true
-	}
-	for _, a := range addrs {
-		if n, ok := a.(*net.IPNet); ok && n.IP.String() == primary {
+// adapterKind is what the OS says about an adapter (Windows: interface type and description).
+type adapterKind struct {
+	physical     bool // real Ethernet/Wi-Fi hardware
+	hyperVSwitch bool // Hyper-V virtual switch, which can BE the real LAN when bridged
+}
+
+var virtualDescriptionHints = []string{
+	"virtual", "tap-windows", "wintun", "wireguard", "vpn", "tunnel", "hyper-v", "vmware", "virtualbox",
+	"loopback", "tailscale", "zerotier", "npcap", "bluetooth", "miniport", "hamachi", "radmin", "teredo",
+}
+
+func describesVirtual(description string) bool {
+	d := strings.ToLower(description)
+	for _, h := range virtualDescriptionHints {
+		if strings.Contains(d, h) {
 			return true
 		}
 	}
 	return false
 }
 
+// lanAdapter reports whether an adapter counts as the home network: real Ethernet/Wi-Fi hardware.
+// The only virtual exception is a Hyper-V external switch carrying the default route (it bridges
+// the real network card). VPN adapters never count, even when they carry the default route.
+func lanAdapter(iface net.Interface, addrs []net.Addr, primary string, kinds map[string]adapterKind) bool {
+	if iface.Flags&net.FlagUp == 0 || iface.Flags&net.FlagLoopback != 0 {
+		return false
+	}
+	carriesPrimary := false
+	for _, a := range addrs {
+		if n, ok := a.(*net.IPNet); ok && n.IP.String() == primary {
+			carriesPrimary = true
+		}
+	}
+	if k, ok := kinds[iface.Name]; ok { // the OS told us what it is
+		return (k.physical && !isVirtualAdapter(iface.Name)) || (k.hyperVSwitch && carriesPrimary)
+	}
+	// No OS details (non-Windows): go by name
+	if !isVirtualAdapter(iface.Name) {
+		return true
+	}
+	return strings.Contains(strings.ToLower(iface.Name), "vethernet") && carriesPrimary
+}
+
 // lanIPs returns the PC's private IPv4 addresses on home-network adapters, the default route first.
 func lanIPs() []string {
 	primary := primaryIPv4()
+	kinds := platformAdapterKinds()
 	seen := map[string]bool{}
 	var ips []string
 	ifaces, _ := net.Interfaces()
 	for _, iface := range ifaces {
 		addrs, _ := iface.Addrs()
-		if !lanAdapter(iface, addrs, primary) {
+		if !lanAdapter(iface, addrs, primary, kinds) {
 			continue
 		}
 		for _, a := range addrs {

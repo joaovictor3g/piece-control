@@ -1,12 +1,18 @@
 package main
 
 import (
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/sha256"
+	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
 	"net"
+	"net/http"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -27,6 +33,8 @@ func TestClassify(t *testing.T) {
 		lan: []*net.IPNet{
 			iface("192.168.1.10/24"),
 			iface("2804:14c:1234:5678::10/64"), // the home's public IPv6 prefix (example)
+			iface("fd00:1:2:3::10/64"),         // home ULA prefix
+			iface("10.0.0.10/8"),               // implausibly large "home" subnet
 			iface("fe80::10/64"),
 		},
 		tsIPs: []net.IP{net.ParseIP("100.101.102.103")},
@@ -42,7 +50,10 @@ func TestClassify(t *testing.T) {
 	}{
 		{"phone on Wi-Fi", "192.168.1.40", "192.168.1.10", snap, false, accessLocal},
 		{"phone on Wi-Fi, tailscale-only", "192.168.1.40", "192.168.1.10", snap, true, accessDenied},
-		{"phone on the home IPv6 /64", "2804:14c:1234:5678:abcd::99", "2804:14c:1234:5678::10", snap, false, accessLocal},
+		// Public addresses are refused even inside the adapter's subnet (PC plugged into an ISP modem)
+		{"public IPv6 in the home /64", "2804:14c:1234:5678:abcd::99", "2804:14c:1234:5678::10", snap, false, accessDenied},
+		{"phone on the home ULA", "fd00:1:2:3::99", "fd00:1:2:3::10", snap, false, accessLocal},
+		{"private sender in a /8 subnet", "10.200.0.5", "10.0.0.10", snap, false, accessDenied},
 		{"link-local IPv6", "fe80::99", "fe80::10", snap, false, accessLocal},
 		{"private sender from another subnet (VPN/VM peer)", "10.8.0.6", "192.168.1.10", snap, false, accessDenied},
 		{"internet, IPv4", "8.8.8.8", "192.168.1.10", snap, false, accessDenied},
@@ -194,7 +205,7 @@ func testServer(t *testing.T) *Server {
 func pairTestPhone(t *testing.T, s *Server, path string) (Device, ed25519.PrivateKey) {
 	t.Helper()
 	pub, priv, _ := ed25519.GenerateKey(rand.Reader)
-	dev, err := s.addDevice("Teste", base64.StdEncoding.EncodeToString(pub), path)
+	dev, err := s.addDevice("Teste", keyEd25519, base64.StdEncoding.EncodeToString(pub), path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -301,5 +312,108 @@ func TestManualConfigEditsSurvive(t *testing.T) {
 	})
 	if _, ok := s.authenticate(dev.ID, sign(priv, "n"), "n", "lan"); ok {
 		t.Fatal("phone removed by hand can still connect")
+	}
+}
+
+func TestDecoratedCommonPasswords(t *testing.T) {
+	for _, pw := range []string{"password!!", "Senha2026#", "qwerty-1234", "12345678!@", "Flamengo2026"} {
+		if validatePassword(pw) == nil {
+			t.Errorf("%q should be rejected", pw)
+		}
+	}
+	if err := validatePassword("password do sofá azul"); err != nil {
+		t.Errorf("long phrase containing a common word should pass: %v", err)
+	}
+}
+
+func TestPairingCodes(t *testing.T) {
+	b := &codeBook{}
+	code, _ := b.current()
+	if again, _ := b.current(); again != code {
+		t.Fatal("the PC page should keep showing the same code until it's used")
+	}
+	typed := strings.ToLower(formatCode(code)) // people type "k7q2-m9xd"
+	if !b.valid(typed) {
+		t.Fatal("typed code (lower case, dash) not accepted")
+	}
+	// wrong password: uses an attempt, code still valid until 3 failures
+	b.redeem(code, false)
+	b.redeem(code, false)
+	if !b.valid(code) {
+		t.Fatal("code died before 3 wrong passwords")
+	}
+	b.redeem(code, false)
+	if b.valid(code) {
+		t.Fatal("code still valid after 3 wrong passwords")
+	}
+	// success consumes it
+	code2, _ := b.current()
+	if code2 == code {
+		t.Fatal("a spent code was handed out again")
+	}
+	if !b.redeem(code2, true) || b.valid(code2) {
+		t.Fatal("a code must work exactly once")
+	}
+	if b.valid("AAAAAAAA") {
+		t.Fatal("random code accepted")
+	}
+}
+
+func TestTickets(t *testing.T) {
+	tb := newTicketBook()
+	tk := tb.issue()
+	if !tb.redeem(tk) {
+		t.Fatal("fresh ticket refused")
+	}
+	if tb.redeem(tk) {
+		t.Fatal("ticket worked twice")
+	}
+}
+
+func TestP256DeviceSignature(t *testing.T) {
+	priv, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	pubRaw, _ := priv.PublicKey.Bytes() // uncompressed point, like WebCrypto's "raw" export
+	pubB64 := base64.StdEncoding.EncodeToString(pubRaw)
+	if !validPublicKey(keyP256, pubB64) {
+		t.Fatal("valid P-256 key rejected")
+	}
+	d := Device{KeyType: keyP256, PublicKey: pubB64}
+	msg := []byte(authDomain + "nonce")
+	digest := sha256.Sum256(msg)
+	r, sv, _ := ecdsa.Sign(rand.Reader, priv, digest[:])
+	sig := make([]byte, 64) // WebCrypto format: r||s, 32 bytes each
+	r.FillBytes(sig[:32])
+	sv.FillBytes(sig[32:])
+	if !verifyDeviceSignature(d, msg, sig) {
+		t.Fatal("valid P-256 signature rejected")
+	}
+	if verifyDeviceSignature(d, []byte(authDomain+"other"), sig) {
+		t.Fatal("signature accepted for a different challenge")
+	}
+}
+
+func TestHostAcceptsOnlyThisPCsTailscaleName(t *testing.T) {
+	s := &Server{host: "DESKTOP-ABC"}
+	req := func(host string) *http.Request {
+		r, _ := http.NewRequest("GET", "https://"+host+"/", nil)
+		r.Host = host
+		return r
+	}
+	if s.hostOK(req("desktop-abc.tail1234.ts.net:8766")) {
+		t.Fatal("ts.net name accepted before a certificate exists")
+	}
+	tailscaleTLS.mu.Lock()
+	tailscaleTLS.dnsName, tailscaleTLS.cert = "desktop-abc.tail1234.ts.net", &tls.Certificate{}
+	tailscaleTLS.mu.Unlock()
+	t.Cleanup(func() {
+		tailscaleTLS.mu.Lock()
+		tailscaleTLS.dnsName, tailscaleTLS.cert = "", nil
+		tailscaleTLS.mu.Unlock()
+	})
+	if !s.hostOK(req("desktop-abc.tail1234.ts.net:8766")) {
+		t.Fatal("this PC's HTTPS name refused")
+	}
+	if s.hostOK(req("evil.tail9999.ts.net:8766")) {
+		t.Fatal("another *.ts.net name accepted")
 	}
 }

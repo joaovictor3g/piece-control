@@ -2,11 +2,15 @@ package main
 
 import (
 	"context"
+	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
 	"fmt"
 	"log"
+	"math/big"
 	"net"
 	"net/http"
 	"net/url"
@@ -26,6 +30,9 @@ func (s *Server) hostOK(r *http.Request) bool {
 	host := hostOnly(r.Host)
 	if net.ParseIP(host) != nil || host == "localhost" {
 		return true
+	}
+	if ts := tailscaleTLS.host(); ts != "" && host == strings.ToLower(ts) {
+		return true // this PC's MagicDNS name (HTTPS over Tailscale); only Tailscale controls *.ts.net
 	}
 	name := strings.ToLower(strings.TrimSuffix(s.host, ".local"))
 	return name != "" && (host == name || host == name+".local")
@@ -59,7 +66,7 @@ func securityHeaders(h http.Handler) http.Handler {
 		hd.Set("X-Content-Type-Options", "nosniff")
 		hd.Set("Referrer-Policy", "no-referrer")
 		hd.Set("Content-Security-Policy", "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "+
-			"img-src 'self' data:; font-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'none'; "+
+			"img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; "+
 			"form-action 'self'; frame-ancestors 'none'")
 		h.ServeHTTP(w, r)
 	})
@@ -86,11 +93,12 @@ func currentNet() netSnapshot {
 	if time.Since(netCache.fetched) > 30*time.Second {
 		var snap netSnapshot
 		primary := primaryIPv4()
+		kinds := platformAdapterKinds()
 		ifaces, _ := net.Interfaces()
 		for _, iface := range ifaces {
 			addrs, _ := iface.Addrs()
 			isTailscale := strings.Contains(strings.ToLower(iface.Name), "tailscale")
-			isLAN := lanAdapter(iface, addrs, primary)
+			isLAN := lanAdapter(iface, addrs, primary, kinds)
 			for _, a := range addrs {
 				n, ok := a.(*net.IPNet)
 				if !ok {
@@ -130,8 +138,8 @@ const (
 //   - Tailscale: it arrived on the PC's Tailscale address AND comes from a Tailscale address.
 //     Replies to Tailscale addresses go back into the WireGuard tunnel, so a LAN host can't fake it,
 //     and a 100.x sender alone proves nothing (ISPs reuse 100.64/10 for carrier-grade NAT).
-//   - Home network: it arrived on a home-network adapter AND the sender is inside that adapter's
-//     subnet. VPNs, VMs/WSL and other adapters don't count, and neither does the internet.
+//   - Home network: it arrived on a home-network adapter AND the sender is a private address inside
+//     that adapter's subnet. VPNs, VMs/WSL and other adapters don't count, nor does the internet.
 func classify(remote, local net.IP, snap netSnapshot, tailscaleOnly bool) access {
 	if remote == nil || local == nil {
 		return accessDenied
@@ -149,7 +157,16 @@ func classify(remote, local net.IP, snap netSnapshot, tailscaleOnly bool) access
 	if tailscaleOnly {
 		return accessDenied
 	}
+	// Home network: private/link-local senders only (never public addresses, even inside the
+	// adapter's subnet: a PC plugged straight into an ISP modem shares a public subnet with strangers).
+	if !remote.IsPrivate() && !remote.IsLinkLocalUnicast() {
+		return accessDenied
+	}
 	for _, n := range snap.lan {
+		ones, bits := n.Mask.Size()
+		if (bits == 32 && ones < 16) || (bits == 128 && ones < 64) {
+			continue // implausibly large "home" subnet (e.g. a provider network): don't trust it
+		}
 		if n.IP.Equal(local) && n.Contains(remote) {
 			return accessLocal
 		}
@@ -188,7 +205,7 @@ func accessOf(r *http.Request) access {
 
 // Shown when "Tailscale only" is on and a phone tries the plain Wi-Fi address (UI text: Portuguese).
 const tailscaleOnlyPage = `<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Controle Remoto</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#09090e;color:#fff;font-family:system-ui,sans-serif;text-align:center;padding:24px">
+<title>Piece Control</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#09090e;color:#fff;font-family:system-ui,sans-serif;text-align:center;padding:24px">
 <div style="max-width:22rem"><div style="font-size:48px">🔒</div><h1 style="font-size:1.4rem">Só pelo Tailscale</h1>
 <p style="color:#a0a0b8;line-height:1.5">Este PC só aceita conexões criptografadas. Ligue o Tailscale no celular (mesma conta do PC) e abra o endereço do Tailscale que aparece no QR code do PC.</p></div></body></html>`
 
@@ -214,8 +231,30 @@ func (s *Server) guard(h http.Handler) http.Handler {
 			http.Error(w, "host não permitido", http.StatusForbidden)
 			return
 		}
+		// Traffic relayed by a forwarder on the PC (ssh -L, portproxy, reverse proxies…) looks like it
+		// comes from the PC itself. Phones never come through loopback, so refuse phone endpoints from
+		// loopback in Tailscale-only mode, and always refuse proxied phone requests.
+		if remote.IsLoopback() && isPhoneEndpoint(r) {
+			if tsOnly || proxied(r) {
+				http.Error(w, "use o endereço do Tailscale", http.StatusForbidden)
+				return
+			}
+		}
 		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), accessKey{}, acc)))
 	})
+}
+
+func isPhoneEndpoint(r *http.Request) bool {
+	return r.URL.Path == "/ws" || r.URL.Path == "/api/devices/pair"
+}
+
+func proxied(r *http.Request) bool {
+	for _, h := range []string{"Forwarded", "X-Forwarded-For", "X-Forwarded-Host", "X-Real-Ip", "Via"} {
+		if r.Header.Get(h) != "" {
+			return true
+		}
+	}
+	return false
 }
 
 // ---------- PC management page ----------
@@ -311,7 +350,7 @@ func validatePassword(pw string) error {
 		return fmt.Errorf("a senha precisa ter pelo menos %d caracteres", minPasswordLen)
 	case len(pw) > maxPasswordLen:
 		return fmt.Errorf("senha longa demais")
-	case commonPasswords[strings.ToLower(pw)]:
+	case commonPasswords[strings.ToLower(pw)] || decoratedCommon(pw):
 		return fmt.Errorf("essa senha é comum demais, escolha outra")
 	}
 	distinct := map[rune]bool{}
@@ -332,6 +371,39 @@ func validatePassword(pw string) error {
 		return fmt.Errorf("a senha não pode ser uma sequência")
 	}
 	return nil
+}
+
+// commonWords are refused when they're the only letters in a short password, however decorated
+// ("password!!", "Senha2026#", "qwerty-1234").
+var commonWords = []string{
+	"password", "passwd", "senha", "minhasenha", "qwerty", "qwertyuiop", "asdfgh", "zxcvbn", "admin",
+	"administrador", "controle", "remoto", "controleremoto", "brasil", "iloveyou", "teamo", "amor",
+	"letmein", "welcome", "bemvindo", "dragon", "monkey", "football", "futebol", "flamengo",
+	"corinthians", "palmeiras", "saopaulo", "vasco", "gremio", "cruzeiro", "santos", "abc", "abcdef",
+	"abcdefgh", "abcdefghij", "windows", "computador", "teste", "test", "master", "princesa", "jesus",
+	"deus", "familia", "netflix", "youtube", "gamer", "user", "usuario", "root", "default", "secret",
+	"segredo", "trustno",
+}
+
+func decoratedCommon(pw string) bool {
+	letters := strings.Map(func(r rune) rune {
+		if unicode.IsLetter(r) {
+			return unicode.ToLower(r)
+		}
+		return -1
+	}, pw)
+	if len([]rune(pw)) >= 16 {
+		return false // long enough that decoration adds real strength
+	}
+	if len([]rune(letters)) < 3 {
+		return true // essentially only digits/symbols: easy to enumerate
+	}
+	for _, w := range commonWords {
+		if letters == w {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Server) passwordSet() bool {
@@ -406,17 +478,52 @@ func cleanName(name string) string {
 	return name
 }
 
-func parsePublicKey(b64 string) (ed25519.PublicKey, bool) {
+// Phones on plain HTTP sign with Ed25519 (tweetnacl). On HTTPS the browser's WebCrypto is available and
+// the phone uses a non-extractable ECDSA P-256 key, which even injected scripts can't copy.
+const (
+	keyEd25519 = "ed25519"
+	keyP256    = "p256"
+)
+
+func validPublicKey(keyType, b64 string) bool {
 	raw, err := base64.StdEncoding.DecodeString(b64)
-	if err != nil || len(raw) != ed25519.PublicKeySize {
-		return nil, false
+	if err != nil {
+		return false
 	}
-	return ed25519.PublicKey(raw), true
+	switch keyType {
+	case keyEd25519:
+		return len(raw) == ed25519.PublicKeySize
+	case keyP256:
+		_, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), raw)
+		return err == nil
+	}
+	return false
 }
 
-func (s *Server) addDevice(name, publicKey, path string) (Device, error) {
+func verifyDeviceSignature(d Device, message, sig []byte) bool {
+	raw, err := base64.StdEncoding.DecodeString(d.PublicKey)
+	if err != nil {
+		return false
+	}
+	switch d.keyType() {
+	case keyEd25519:
+		return len(raw) == ed25519.PublicKeySize && len(sig) == ed25519.SignatureSize &&
+			ed25519.Verify(ed25519.PublicKey(raw), message, sig)
+	case keyP256:
+		pub, err := ecdsa.ParseUncompressedPublicKey(elliptic.P256(), raw)
+		if err != nil || len(sig) != 64 { // WebCrypto signatures are r||s (IEEE P1363)
+			return false
+		}
+		r, s := new(big.Int).SetBytes(sig[:32]), new(big.Int).SetBytes(sig[32:])
+		digest := sha256.Sum256(message)
+		return ecdsa.Verify(pub, digest[:], r, s)
+	}
+	return false
+}
+
+func (s *Server) addDevice(name, keyType, publicKey, path string) (Device, error) {
 	now := time.Now()
-	dev := Device{ID: randomString(9), Name: name, PublicKey: publicKey, Path: path, Created: now, LastSeen: now}
+	dev := Device{ID: randomString(9), Name: name, KeyType: keyType, PublicKey: publicKey, Path: path, Created: now, LastSeen: now}
 	err := s.mutate(func(cfg *Config) bool { cfg.Devices = append(cfg.Devices, dev); return true })
 	return dev, err
 }
@@ -425,7 +532,7 @@ func (s *Server) addDevice(name, publicKey, path string) (Device, error) {
 // the path (Wi-Fi or Tailscale) it was paired on, and unused phones expire.
 func (s *Server) authenticate(id, sigB64, challenge, path string) (Device, bool) {
 	sig, err := base64.StdEncoding.DecodeString(sigB64)
-	if err != nil || len(sig) != ed25519.SignatureSize {
+	if err != nil || len(sig) > 128 {
 		return Device{}, false
 	}
 	var dev Device
@@ -436,8 +543,7 @@ func (s *Server) authenticate(id, sigB64, challenge, path string) (Device, bool)
 			if d.ID != id || d.Path != path || time.Since(d.LastSeen) > deviceExpiry {
 				continue
 			}
-			pub, ok := parsePublicKey(d.PublicKey)
-			if ok && ed25519.Verify(pub, []byte(authDomain+challenge), sig) {
+			if verifyDeviceSignature(*d, []byte(authDomain+challenge), sig) {
 				d.LastSeen = time.Now()
 				dev, found = *d, true
 			}

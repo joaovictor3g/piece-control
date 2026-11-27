@@ -1,4 +1,4 @@
-module controle-remoto
+module piece-control
 
 go 1.26.5
 

@@ -32,18 +32,18 @@ jobs:
 
       - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with:
-          version: 10
+          version: 10.33.2
 
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 24
+          node-version: 24.13.0
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
 
       - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
           go-version: "1.26.x"
-          check-latest: true
+          check-latest: true # always the newest 1.26 patch release: security fixes land automatically
           cache-dependency-path: server/go.sum
 
       - name: Build web UI
@@ -74,7 +74,7 @@ jobs:
       - name: Build executables
         run: |
           VERSION=${{ steps.version.outputs.tag }} ./build.sh
-          cd dist && sha256sum ControleRemoto.exe ControleRemoto-arm64.exe > SHA256SUMS.txt && cat SHA256SUMS.txt
+          cd dist && sha256sum PieceControl.exe PieceControl-arm64.exe > SHA256SUMS.txt && cat SHA256SUMS.txt
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -100,8 +100,8 @@ jobs:
           TAG: ${{ needs.build.outputs.tag }}
         run: |
           gh release create "$TAG" \
-            dist/ControleRemoto.exe dist/ControleRemoto-arm64.exe dist/SHA256SUMS.txt \
+            dist/PieceControl.exe dist/PieceControl-arm64.exe dist/SHA256SUMS.txt \
             --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
-            --title "Controle Remoto $TAG" \
+            --title "Piece Control $TAG" \
             --generate-notes

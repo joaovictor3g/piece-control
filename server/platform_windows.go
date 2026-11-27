@@ -3,6 +3,8 @@
 package main
 
 import (
+	"context"
+	"encoding/base64"
 	"fmt"
 	"io"
 	"log"
@@ -283,8 +285,9 @@ func openTarget(target, args string) error {
 // ---------- Autostart (HKCU\...\Run, no admin rights needed) ----------
 
 const (
-	runKeyPath = `Software\Microsoft\Windows\CurrentVersion\Run`
-	runValue   = "ControleRemoto"
+	runKeyPath  = `Software\Microsoft\Windows\CurrentVersion\Run`
+	runValue    = "PieceControl"
+	oldRunValue = "ControleRemoto" // previous app name
 )
 
 func exePath() string {
@@ -314,49 +317,210 @@ func setAutostart(on bool) error {
 	return k.DeleteValue(runValue)
 }
 
+// migrateAutostart carries "start with Windows" over from the old name and keeps the path current.
+func migrateAutostart() {
+	k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.QUERY_VALUE|registry.SET_VALUE)
+	if err != nil {
+		return
+	}
+	defer k.Close()
+	if _, _, err := k.GetStringValue(oldRunValue); err == nil {
+		k.DeleteValue(oldRunValue)
+		setAutostart(true)
+	}
+	if v, ok := autostartValue(); ok && !strings.EqualFold(strings.Trim(v, `"`), exePath()) {
+		setAutostart(true)
+	}
+}
+
 func onFirstRun() {
 	if err := setAutostart(true); err != nil {
 		log.Printf("autostart: %v", err)
 	}
 }
 
+// ---------- Safe install location ----------
+//
+// Folders created at the root of C: (and other shared places) inherit "Authenticated Users: Modify",
+// so another account on the PC could replace the .exe, which then starts as YOU at login. The user's
+// own %LOCALAPPDATA%\Programs (or Program Files) is safe; offer to move there.
+
+func safeInstallDir() string {
+	return filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs", "PieceControl")
+}
+
+func inSafeLocation(exe string) bool {
+	exe = strings.ToLower(filepath.Clean(exe))
+	for _, dir := range []string{
+		filepath.Join(os.Getenv("LOCALAPPDATA"), "Programs"),
+		os.Getenv("ProgramFiles"), os.Getenv("ProgramFiles(x86)"), os.Getenv("ProgramW6432"),
+	} {
+		if dir != "" && strings.HasPrefix(exe, strings.ToLower(filepath.Clean(dir))+`\`) {
+			return true
+		}
+	}
+	return false
+}
+
+// maybeRelocate asks once to move the program to the user's own Programs folder. Returns true if the
+// copy was started from there (this process should exit).
+func maybeRelocate(cfg *Config) bool {
+	exe := exePath()
+	if inSafeLocation(exe) || cfg.MoveDeclined {
+		return false
+	}
+	target := filepath.Join(safeInstallDir(), "PieceControl.exe")
+	msg := "O Piece Control está numa pasta que outros usuários deste PC podem alterar.\n\n" +
+		"Mover para a sua pasta de programas (recomendado)?\n" + safeInstallDir() + "\n\n" +
+		"Depois você pode apagar o arquivo antigo."
+	if !askYesNo(msg) {
+		cfg.MoveDeclined = true
+		writeConfigFile(cfg)
+		return false
+	}
+	if err := copyFile(exe, target); err != nil {
+		messageBox("Não consegui mover o programa:\n"+err.Error(), true)
+		return false
+	}
+	if _, ok := autostartValue(); ok {
+		k, err := registry.OpenKey(registry.CURRENT_USER, runKeyPath, registry.SET_VALUE)
+		if err == nil {
+			k.SetStringValue(runValue, `"`+target+`"`)
+			k.Close()
+		}
+	}
+	cmd := exec.Command(target, "-pair")
+	if err := cmd.Start(); err != nil {
+		messageBox("Não consegui abrir o programa na nova pasta:\n"+err.Error(), true)
+		return false
+	}
+	log.Printf("moved to %s", target)
+	return true
+}
+
+func copyFile(src, dst string) error {
+	if err := os.MkdirAll(filepath.Dir(dst), 0o700); err != nil {
+		return err
+	}
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	tmp := dst + ".tmp"
+	out, err := os.Create(tmp)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		return err
+	}
+	if err := out.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp, dst)
+}
+
+// ---------- Network adapter types ----------
+
+// platformAdapterKinds asks Windows what each adapter really is (interface type + description), so a
+// VPN or TAP adapter with a generic name like "Ethernet 2" isn't mistaken for the home network.
+func platformAdapterKinds() map[string]adapterKind {
+	const (
+		ifTypeEthernet = 6
+		ifTypeWiFi     = 71
+	)
+	size := uint32(16 << 10)
+	for attempt := 0; attempt < 3; attempt++ {
+		buf := make([]byte, size)
+		first := (*windows.IpAdapterAddresses)(unsafe.Pointer(&buf[0]))
+		err := windows.GetAdaptersAddresses(windows.AF_UNSPEC,
+			windows.GAA_FLAG_SKIP_ANYCAST|windows.GAA_FLAG_SKIP_MULTICAST|windows.GAA_FLAG_SKIP_DNS_SERVER, 0, first, &size)
+		if err == windows.ERROR_BUFFER_OVERFLOW {
+			continue
+		}
+		if err != nil {
+			return nil
+		}
+		kinds := map[string]adapterKind{}
+		for a := first; a != nil; a = a.Next {
+			name := windows.UTF16PtrToString(a.FriendlyName)
+			desc := windows.UTF16PtrToString(a.Description)
+			hardware := a.IfType == ifTypeEthernet || a.IfType == ifTypeWiFi
+			kinds[name] = adapterKind{
+				physical:     hardware && !describesVirtual(desc),
+				hyperVSwitch: strings.Contains(strings.ToLower(desc), "hyper-v virtual ethernet"),
+			}
+		}
+		return kinds
+	}
+	return nil
+}
+
+// ---------- Tailscale CLI ----------
+
+func runTailscale(ctx context.Context, args ...string) ([]byte, error) {
+	bin, err := exec.LookPath("tailscale")
+	if err != nil {
+		bin = filepath.Join(os.Getenv("ProgramFiles"), "Tailscale", "tailscale.exe")
+		if _, statErr := os.Stat(bin); statErr != nil {
+			return nil, err
+		}
+	}
+	cmd := exec.CommandContext(ctx, bin, args...)
+	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: windows.CREATE_NO_WINDOW}
+	var stderr strings.Builder
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return []byte(stderr.String()), err
+	}
+	return out, nil
+}
+
 // ---------- Firewall ----------
 
-func allowFirewall() error {
-	exe := exePath()
-	// Home Wi-Fi: private networks, local subnet only.
-	cmd := fmt.Sprintf(`/c netsh advfirewall firewall delete rule name="Controle Remoto" >nul`+
-		` & netsh advfirewall firewall delete rule name="Controle Remoto (Tailscale)" >nul`+
-		` & netsh advfirewall firewall add rule name="Controle Remoto" dir=in action=allow program="%s" enable=yes profile=private,domain remoteip=localsubnet`,
-		exe)
-	// Tailscale: only on the PC's Tailscale address (localip), only from Tailscale addresses.
-	// Its adapter may be classified as a public network, hence profile=any.
+func psQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
+
+// allowFirewall replaces the app's firewall rules (asks for admin rights once). Rules are limited to
+// this program and its TCP ports: home Wi-Fi on private networks from the local subnet only, and
+// Tailscale only on the PC's Tailscale address from Tailscale addresses. Run as a PowerShell script
+// passed encoded, so the .exe path is never parsed by cmd.exe.
+func allowFirewall(port int) error {
 	var tsIPs []string
 	for _, ip := range currentNet().tsIPs {
-		tsIPs = append(tsIPs, ip.String())
+		tsIPs = append(tsIPs, psQuote(ip.String()))
 	}
+	script := fmt.Sprintf(`$ErrorActionPreference = 'SilentlyContinue'
+$p = %s
+foreach ($n in 'Piece Control','Piece Control (Tailscale)','Controle Remoto','Controle Remoto (Tailscale)') { Remove-NetFirewallRule -DisplayName $n }
+New-NetFirewallRule -DisplayName 'Piece Control' -Direction Inbound -Action Allow -Program $p -Protocol TCP -LocalPort %d -Profile Private,Domain -RemoteAddress LocalSubnet | Out-Null
+`, psQuote(exePath()), port)
 	if len(tsIPs) > 0 {
-		cmd += fmt.Sprintf(` & netsh advfirewall firewall add rule name="Controle Remoto (Tailscale)" dir=in action=allow program="%s" enable=yes profile=any localip=%s remoteip=100.64.0.0/10,fd7a:115c:a1e0::/48`,
-			exe, strings.Join(tsIPs, ","))
+		script += fmt.Sprintf(`New-NetFirewallRule -DisplayName 'Piece Control (Tailscale)' -Direction Inbound -Action Allow -Program $p -Protocol TCP -LocalPort %d,%d -Profile Any -LocalAddress %s -RemoteAddress '100.64.0.0/10','fd7a:115c:a1e0::/48' | Out-Null
+`, port, port+1, strings.Join(tsIPs, ","))
 	}
-	return shellExecute("runas", "cmd.exe", cmd, windows.SW_HIDE) // "runas" = asks for admin rights
+	u := utf16.Encode([]rune(script))
+	b := make([]byte, len(u)*2)
+	for i, v := range u {
+		b[2*i], b[2*i+1] = byte(v), byte(v>>8)
+	}
+	args := "-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand " + base64.StdEncoding.EncodeToString(b)
+	return shellExecute("runas", "powershell.exe", args, windows.SW_HIDE) // "runas" = asks for admin rights
 }
 
 // ---------- System tray ----------
 
 func runUI(app *App) {
-	// If the .exe was moved, update the autostart path
-	if v, ok := autostartValue(); ok && !strings.Contains(strings.ToLower(v), strings.ToLower(exePath())) {
-		setAutostart(true)
-	}
+	migrateAutostart()
 	systray.Run(func() { onTrayReady(app) }, func() {})
 }
 
 func onTrayReady(app *App) {
 	systray.SetIcon(iconICO())
-	systray.SetTooltip(fmt.Sprintf("Controle Remoto %s — porta %d", version, app.Cfg.Port))
-	openPair := func() { openTarget(app.PairURL, "") }
-	systray.SetOnTapped(openPair) // left click shows the QR page; right click opens the menu
+	systray.SetTooltip(fmt.Sprintf("Piece Control %s — porta %d", version, app.Cfg.Port))
+	systray.SetOnTapped(func() { app.OpenPage("") }) // left click shows the QR page; right click opens the menu
 
 	mPair := systray.AddMenuItem("Conectar celular (QR code)", "Mostra o QR code para escanear com o celular")
 	systray.AddSeparator()
@@ -364,7 +528,7 @@ func onTrayReady(app *App) {
 	mAuto := systray.AddMenuItemCheckbox("Iniciar com o Windows", "", autoOn)
 	mFirewall := systray.AddMenuItem("Liberar no firewall", "Permite o celular conectar (pede permissão de administrador)")
 	mConfig := systray.AddMenuItem("Editar atalhos", "Abre o config.json no Bloco de Notas")
-	mDevices := systray.AddMenuItem("Celulares e senha", "Ver/remover celulares pareados e trocar a senha")
+	mDevices := systray.AddMenuItem("Celulares e segurança", "Ver/remover celulares, senha e Tailscale")
 	mLog := systray.AddMenuItem("Ver log", "")
 	systray.AddSeparator()
 	mQuit := systray.AddMenuItem("Sair", "")
@@ -373,7 +537,7 @@ func onTrayReady(app *App) {
 		for {
 			select {
 			case <-mPair.ClickedCh:
-				openPair()
+				app.OpenPage("")
 			case <-mAuto.ClickedCh:
 				on := !mAuto.Checked()
 				if err := setAutostart(on); err != nil {
@@ -384,13 +548,13 @@ func onTrayReady(app *App) {
 					mAuto.Uncheck()
 				}
 			case <-mFirewall.ClickedCh:
-				if err := allowFirewall(); err != nil {
+				if err := allowFirewall(app.Cfg.Port); err != nil {
 					log.Printf("firewall: %v", err)
 				}
 			case <-mConfig.ClickedCh:
 				shellExecute("open", "notepad.exe", `"`+configPath()+`"`, windows.SW_SHOWNORMAL)
 			case <-mDevices.ClickedCh:
-				openTarget(app.PairURL+"#devices", "")
+				app.OpenPage("#devices")
 			case <-mLog.ClickedCh:
 				shellExecute("open", "notepad.exe", `"`+logPath()+`"`, windows.SW_SHOWNORMAL)
 			case <-mQuit.ClickedCh:
@@ -403,7 +567,7 @@ func onTrayReady(app *App) {
 
 // ---------- Logging and errors (the .exe has no console window) ----------
 
-func logPath() string { return filepath.Join(configDir(), "controle-remoto.log") }
+func logPath() string { return filepath.Join(configDir(), "piece-control.log") }
 
 func setupLogging() {
 	os.MkdirAll(configDir(), 0o700)
@@ -417,7 +581,7 @@ func setupLogging() {
 }
 
 // rotatingLog keeps the log under ~2 MB while the app runs: at 1 MB the file becomes
-// controle-remoto.log.1 (replacing the previous one) and a new file starts.
+// piece-control.log.1 (replacing the previous one) and a new file starts.
 type rotatingLog struct {
 	mu   sync.Mutex
 	path string
@@ -453,13 +617,21 @@ func (l *rotatingLog) Write(p []byte) (int, error) {
 }
 
 func messageBox(msg string, isError bool) {
-	title, _ := windows.UTF16PtrFromString("Controle Remoto")
+	title, _ := windows.UTF16PtrFromString("Piece Control")
 	text, _ := windows.UTF16PtrFromString(msg)
 	flags := uintptr(0x40) // MB_ICONINFORMATION
 	if isError {
 		flags = 0x10 // MB_ICONERROR
 	}
 	procMessageBoxW.Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(title)), flags)
+}
+
+func askYesNo(msg string) bool {
+	title, _ := windows.UTF16PtrFromString("Piece Control")
+	text, _ := windows.UTF16PtrFromString(msg)
+	const mbYesNo, mbIconQuestion, idYes = 0x4, 0x20, 6
+	r, _, _ := procMessageBoxW.Call(0, uintptr(unsafe.Pointer(text)), uintptr(unsafe.Pointer(title)), mbYesNo|mbIconQuestion)
+	return r == idYes
 }
 
 func fatal(msg string) {

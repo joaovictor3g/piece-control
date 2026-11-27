@@ -27,14 +27,22 @@ type Shortcut struct {
 type Device struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
-	PublicKey string    `json:"publicKey"` // base64, 32 bytes
-	Path      string    `json:"path"`      // "lan" or "tailscale": the key only works over the path it was paired on
+	KeyType   string    `json:"keyType,omitempty"` // "ed25519" (default) or "p256"
+	PublicKey string    `json:"publicKey"`         // base64: Ed25519 key or uncompressed P-256 point
+	Path      string    `json:"path"`              // "lan" or "tailscale": the key only works over the path it was paired on
 	Created   time.Time `json:"created"`
 	LastSeen  time.Time `json:"lastSeen"`
 }
 
 // Phones unused for this long are forgotten and must pair again.
 const deviceExpiry = 90 * 24 * time.Hour
+
+func (d Device) keyType() string {
+	if d.KeyType == "" {
+		return keyEd25519
+	}
+	return d.KeyType
+}
 
 // passwordPolicyVersion is bumped when password rules get stricter, so the PC page can ask
 // users with an older password to choose a new one.
@@ -45,6 +53,7 @@ type Config struct {
 	PasswordHash   string     `json:"passwordHash,omitempty"`   // bcrypt hash of the remote password
 	PasswordPolicy int        `json:"passwordPolicy,omitempty"` // rules the password was created under
 	TailscaleOnly  bool       `json:"tailscaleOnly,omitempty"`  // refuse plain Wi-Fi connections
+	MoveDeclined   bool       `json:"moveDeclined,omitempty"`   // user said no to moving the .exe to a safe folder
 	Devices        []Device   `json:"devices"`
 	Shortcuts      []Shortcut `json:"shortcuts"`
 }
@@ -68,7 +77,23 @@ func configDir() string {
 	if err != nil {
 		base = "."
 	}
-	return filepath.Join(base, "ControleRemoto")
+	return filepath.Join(base, "PieceControl")
+}
+
+// migrateConfigDir moves settings from the app's previous name ("ControleRemoto"), keeping the
+// password and paired phones.
+func migrateConfigDir() {
+	base, err := os.UserConfigDir()
+	if err != nil {
+		return
+	}
+	old := filepath.Join(base, "ControleRemoto")
+	if _, err := os.Stat(configDir()); err == nil {
+		return
+	}
+	if _, err := os.Stat(old); err == nil {
+		os.Rename(old, configDir())
+	}
 }
 
 func configPath() string { return filepath.Join(configDir(), "config.json") }

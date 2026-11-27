@@ -12,7 +12,7 @@ import { setupKeyboard } from "./keyboard";
 import { tileFor, tileHTML } from "./brands";
 import { haptic, saveSettings, settings } from "./settings";
 import { loadString, saveString } from "./storage";
-import { dropLegacyToken, loadIdentity, newKeyPair, saveIdentity, type Identity } from "./identity";
+import { createKeys, dropLegacyToken, forgetIdentity, loadIdentity, type Identity } from "./identity";
 
 const icons = {
   AppWindow, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
@@ -49,8 +49,17 @@ function toast(msg: string) {
 }
 
 // ---------- Pairing ----------
-// Old versions put the token in the QR (?t=...). Now the QR only has the address: drop the rest.
-if (location.search) history.replaceState(null, "", location.pathname + location.hash);
+// The QR code carries a single-use pairing code in the fragment (#c=K7Q2M9XD). Keep it for this tab
+// and take it out of the address bar. Old versions put a token in the query (?t=...): drop it too.
+const codeFromQR = location.hash.match(/^#c=([A-Za-z0-9-]+)$/)?.[1] ?? null;
+try {
+  if (codeFromQR) sessionStorage.setItem("cr.code", codeFromQR);
+} catch {}
+if (location.search || codeFromQR) history.replaceState(null, "", location.pathname + (codeFromQR ? "" : location.hash));
+let pairingCode = codeFromQR ?? "";
+try {
+  pairingCode = pairingCode || sessionStorage.getItem("cr.code") || "";
+} catch {}
 const identity = loadIdentity();
 const hadLegacyToken = dropLegacyToken();
 
@@ -69,6 +78,11 @@ async function showPairing(message?: string) {
   $("#pairing").classList.replace("hidden", "flex");
   const nameInput = $<HTMLInputElement>("#pair-name");
   const pwInput = $<HTMLInputElement>("#pair-password");
+  const codeInput = document.querySelector<HTMLInputElement>("#pair-code");
+  const codeField = document.querySelector<HTMLElement>("#pair-code-field");
+  // Code from the QR: no need to type it. Opened by hand: ask for the code shown on the PC.
+  if (codeInput) codeInput.value = pairingCode;
+  codeField?.classList.toggle("hidden", !!pairingCode);
   const errorBox = $("#pair-error");
   const submit = $<HTMLButtonElement>("#pair-submit");
   nameInput.value = loadString("cr.deviceName") ?? guessDeviceName();
@@ -82,8 +96,14 @@ async function showPairing(message?: string) {
   // No password on the PC yet: say so and keep checking until there is one
   const refreshInfo = async () => {
     try {
-      const info = await (await fetch("/api/info", { cache: "no-store" })).json();
-      $("#pairing-host").textContent = info.host;
+      const code = codeInput?.value.trim() || pairingCode;
+      const info = await (await fetch(`/api/info?c=${encodeURIComponent(code)}`, { cache: "no-store" })).json();
+      $("#pairing-host").textContent = info.host ?? "";
+      if (pairingCode && !info.codeValid) {
+        // the code in the QR expired or was used: ask for the one on the PC screen now
+        pairingCode = "";
+        codeField?.classList.remove("hidden");
+      }
       $("#pair-form").classList.toggle("opacity-40", !info.passwordSet);
       submit.disabled = !info.passwordSet;
       $("#pairing-text").textContent = info.passwordSet
@@ -105,15 +125,25 @@ async function showPairing(message?: string) {
     showError("");
     try {
       // This phone's key pair: only the public half goes to the PC
-      const keys = newKeyPair();
+      const keys = await createKeys();
+      const code = codeInput?.value.trim() || pairingCode;
       const res = await fetch("/api/devices/pair", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: nameInput.value.trim(), password: pwInput.value, publicKey: keys.publicKey }),
+        body: JSON.stringify({
+          name: nameInput.value.trim(),
+          password: pwInput.value,
+          publicKey: keys.publicKey,
+          keyType: keys.keyType,
+          code,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.id) {
-        saveIdentity({ id: data.id, secretKey: keys.secretKey });
+        await keys.commit(data.id);
+        try {
+          sessionStorage.removeItem("cr.code");
+        } catch {}
         saveString("cr.deviceName", nameInput.value.trim());
         haptic(40);
         location.reload();
@@ -124,6 +154,11 @@ async function showPairing(message?: string) {
         showError(data.retryAfter ? `Senha incorreta. Muitas tentativas: espere ${fmtWait(data.retryAfter)}.` : "Senha incorreta.");
       } else if (data.error === "tentativas") {
         showError(`Muitas tentativas erradas. Espere ${fmtWait(data.retryAfter)} e tente de novo.`);
+      } else if (data.error === "codigo") {
+        pairingCode = "";
+        if (codeInput) codeInput.value = "";
+        codeField?.classList.remove("hidden");
+        showError("Código inválido ou expirado. Digite o código que aparece agora na tela do PC.");
       } else if (data.error === "sem-senha") {
         showError("O PC ainda não tem senha. Crie a senha na tela do PC.");
       } else {
@@ -177,7 +212,7 @@ function start(identity: Identity) {
     $("#offline").classList.toggle("hidden", !showBanner);
     $("#offline").classList.toggle("flex", showBanner);
     if (s === "auth") {
-      saveIdentity(null);
+      forgetIdentity();
       showPairing("Este celular não está mais autorizado. Digite a senha do controle para conectar de novo.");
     }
   };
@@ -438,7 +473,7 @@ function start(identity: Identity) {
   bindCheck("haptics");
   $("#forget").addEventListener("click", () => {
     conn.send({ t: "forget" }); // also revokes this phone's key on the PC
-    saveIdentity(null);
+    forgetIdentity();
     setTimeout(() => location.reload(), 400); // give the message time to leave before the page reloads
   });
 

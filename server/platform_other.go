@@ -4,6 +4,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"log"
 	"os"
@@ -44,11 +45,25 @@ func openTarget(target, args string) error {
 }
 
 func runUI(app *App) {
-	fmt.Printf("\nControle Remoto (modo simulação) — página do QR: %s\n", app.PairURL)
+	fmt.Printf("\nPiece Control (modo simulação). Página do PC: aberta no navegador (ou rode com -pair)\n")
 	for _, u := range app.Server.pairURLs() {
 		fmt.Println("  celular:", u.URL)
 	}
 	ch := make(chan os.Signal, 1)
 	signal.Notify(ch, os.Interrupt)
 	<-ch
+}
+
+// No adapter details outside Windows: LAN detection falls back to adapter names.
+func platformAdapterKinds() map[string]adapterKind { return nil }
+
+// maybeRelocate only matters on Windows (moving the .exe out of folders other users can write to).
+func maybeRelocate(*Config) bool { return false }
+
+func runTailscale(ctx context.Context, args ...string) ([]byte, error) {
+	bin, err := exec.LookPath("tailscale")
+	if err != nil {
+		return nil, err
+	}
+	return exec.CommandContext(ctx, bin, args...).Output()
 }
