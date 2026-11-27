@@ -1,88 +1,167 @@
-.blob { animation: drift 18s ease-in-out infinite alternate; }
-.blob-2 { animation-duration: 24s; animation-direction: alternate-reverse; }
-@keyframes drift {
-  from { transform: translate(0, 0) scale(1); }
-  to { transform: translate(6vmax, 4vmax) scale(1.12); }
-}
+/* PC / TV page. Everything is in rem and the root size follows the screen, so the page keeps the same
+   proportions from a 1280×720 TV to 4K and stays readable from the bed. */
+html { font-size: clamp(15px, min(1.25vw, 2.22vh), 44px); }
+
+.backdrop-mark { fill: #f4eee4; stroke: #f4eee4; opacity: 0.02; }
 
 .view { display: none; }
-.view.active { display: flex; animation: view-in 300ms cubic-bezier(.2,.8,.2,1); }
+.view.active { display: flex; animation: view-in 320ms cubic-bezier(.2,.8,.2,1); }
 section.view.active[data-view="setup"] { display: block; }
 @keyframes view-in { from { opacity: 0; transform: translateY(10px); } }
 
+/* ---------- QR ---------- */
+/* Bezel around the code, like a screen in a device */
+.qr-frame {
+  background: linear-gradient(180deg, #24201b, #171512);
+  box-shadow:
+    inset 0 1px 0 #ffffff14,
+    0 0 0 1px #060504,
+    0 4px 0 #080706,
+    0 40px 80px -30px #000;
+}
+#qr { box-shadow: inset 0 0 0 1px #0000001a, inset 0 2px 6px #00000026; }
 #qr svg { animation: qr-in 450ms cubic-bezier(.2,.8,.2,1); }
 @keyframes qr-in { from { opacity: 0; transform: scale(.94); } }
-
-.card {
-  border-radius: 2rem;
-  border: 1px solid #ffffff14;
-  background: linear-gradient(180deg, #ffffff0d, #ffffff05);
-  backdrop-filter: blur(16px);
-  box-shadow: 0 30px 80px -30px #000;
-}
-.field {
-  height: 3.5rem;
-  border-radius: 1rem;
-  border: 1px solid #ffffff1a;
-  background: #0b0a12cc;
-  padding: 0 1.1rem;
-  font-size: 1.1rem;
-  outline: none;
-  transition: border-color 150ms;
-  &:focus { border-color: #7c6cffaa; }
-}
-.btn-primary {
-  height: 3.5rem;
-  border-radius: 1rem;
-  font-size: 1.05rem;
-  font-weight: 800;
-  background: linear-gradient(180deg, #8f81ff, #6a59f0);
-  box-shadow: inset 0 1px 0 #ffffff40, 0 14px 30px -12px #6a59f0;
-  transition: transform 100ms, filter 150ms;
-  &:hover { filter: brightness(1.08); }
-  &:active { transform: scale(0.98); }
-  &:disabled { opacity: .6; }
-}
-.btn-ghost {
-  display: inline-flex;
-  align-items: center;
-  border-radius: 9999px;
-  border: 1px solid #ffffff1f;
-  background: #ffffff0a;
-  padding: 0.6rem 1.2rem;
-  font-weight: 700;
-  transition: background 150ms;
-  &:hover { background: #ffffff14; }
-}
-.form-error { border-radius: 0.75rem; background: #ff5a6a1a; padding: 0.75rem 1rem; font-weight: 600; color: #ff9aa5; }
-.step {
-  display: grid; place-items: center; flex-shrink: 0;
-  width: 2.5rem; height: 2.5rem; border-radius: 9999px;
-  border: 1px solid #ffffff26; background: #ffffff0d;
-  font-size: 1rem; font-weight: 800; color: #b0a6ff;
-}
-.nav-link {
-  display: inline-flex; align-items: center;
-  border-radius: 9999px; padding: 0.55rem 1.1rem;
-  font-size: 0.95rem; font-weight: 700; color: #ffffffa6;
-  transition: background 150ms, color 150ms;
-  &:hover { color: #fff; }
-  &.is-on { background: #7c6cff40; color: #fff; }
+/* Brand colors on the code the script draws: ink modules, orange eye pupils, and the new logo in the middle */
+#qr svg > g:first-of-type { fill: var(--color-ink); }
+#qr svg rect[fill="none"] { stroke: var(--color-ink); }
+#qr svg rect[fill^="url"] { fill: var(--color-accent); }
+#qr:has(> svg) > svg > g[transform] { visibility: hidden; }
+#qr:has(> svg)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: calc((100% - 2.5rem) * 0.235);
+  aspect-ratio: 1;
+  background: url("/icon.svg") center / contain no-repeat;
+  animation: qr-in 450ms cubic-bezier(.2,.8,.2,1);
 }
 
-.ip-chip {
-  border-radius: 9999px;
-  border: 1px solid #ffffff1f;
-  background: #ffffff0a;
-  padding: 0.4rem 0.9rem;
-  font: 600 0.85rem/1 var(--font-sans);
-  color: #ffffff99;
-  transition: all 150ms;
-}
-.ip-chip.is-on { background: #7c6cff33; border-color: #7c6cff88; color: #fff; }
+@layer components {
+  .eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.6rem;
+    font-family: var(--font-mono);
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: var(--color-accent-2);
+    &::before { content: ""; width: 1.6rem; height: 2px; border-radius: 2px; background: var(--color-accent); }
+  }
 
+  .card {
+    border-radius: 1.75rem;
+    border: 1px solid var(--color-line);
+    background: linear-gradient(180deg, #1c1916f2, #151310f2);
+    box-shadow: inset 0 1px 0 #ffffff0a, 0 30px 70px -30px #000;
+  }
+  .field {
+    height: 3.6rem;
+    border-radius: 1rem;
+    border: 1px solid var(--color-line);
+    background: #0b0a08;
+    padding: 0 1.15rem;
+    font-size: 1.1rem;
+    outline: none;
+    box-shadow: inset 0 2px 0 #0000004d;
+    transition: border-color 150ms, box-shadow 150ms;
+    &::placeholder { color: #7d7569; }
+    &:focus { border-color: #ff5a1fb3; box-shadow: inset 0 2px 0 #0000004d, 0 0 0 4px #ff5a1f26; }
+  }
+  .btn-primary {
+    height: 3.6rem;
+    border-radius: 1rem;
+    font-size: 1.1rem;
+    font-weight: 800;
+    color: var(--color-ink);
+    background: linear-gradient(180deg, #ff6d34, #f4511a);
+    box-shadow: inset 0 1px 0 #ffffff5c, 0 0 0 1px #4a1704, 0 4px 0 #9c330b, 0 18px 30px -14px #ff5a1fa6;
+    transition: transform 80ms, box-shadow 80ms, filter 150ms;
+    &:hover { filter: brightness(1.06); }
+    &:active { transform: translateY(3px); box-shadow: inset 0 1px 0 #ffffff40, 0 0 0 1px #4a1704, 0 1px 0 #9c330b; }
+    &:disabled { opacity: .6; }
+  }
+  .btn-ghost {
+    display: inline-flex;
+    align-items: center;
+    border-radius: 9999px;
+    border: 1px solid var(--color-line);
+    background: linear-gradient(180deg, #26221e, #1d1a17);
+    box-shadow: inset 0 1px 0 #ffffff0d, 0 2px 0 #080706;
+    padding: 0.65rem 1.3rem;
+    font-weight: 700;
+    transition: background 150ms, transform 80ms, color 150ms;
+    &:hover { background: #2c2823; }
+    &:active { transform: translateY(2px); box-shadow: inset 0 1px 0 #ffffff0d; }
+  }
+  /* Destructive ghost button; also used for the "Remover" buttons the script renders */
+  .btn-danger, #device-list .btn-ghost { color: #ff8a92; }
+  .btn-danger:hover, #device-list .btn-ghost:hover { color: #fff; background: #ff4d5a33; border-color: #ff4d5a66; }
+
+  .form-error {
+    border-radius: 0.85rem;
+    border: 1px solid #ff4d5a4d;
+    background: #ff4d5a14;
+    padding: 0.8rem 1rem;
+    font-weight: 600;
+    color: #ffa3ab;
+  }
+  .form-ok {
+    border-radius: 0.85rem;
+    border: 1px solid #8fdc6b4d;
+    background: #8fdc6b14;
+    padding: 0.8rem 1rem;
+    font-weight: 600;
+    color: #b9eea0;
+  }
+  /* Numbered step: a small keycap with a mono numeral */
+  .step {
+    display: grid; place-items: center; flex-shrink: 0;
+    width: 2.6rem; height: 2.6rem; border-radius: 0.8rem;
+    background: linear-gradient(180deg, #2a2621, #1f1c18);
+    box-shadow: inset 0 1px 0 #ffffff14, 0 0 0 1px #060504, 0 3px 0 #080706;
+    font-family: var(--font-mono);
+    font-size: 1.05rem; font-weight: 700; color: var(--color-accent);
+  }
+  .nav-link {
+    display: inline-flex; align-items: center;
+    border-radius: 9999px; padding: 0.6rem 1.25rem;
+    font-size: 1rem; font-weight: 700; color: #f4eee4a6;
+    transition: background 150ms, color 150ms;
+    &:hover { color: #fff; }
+    & .count { background: #f4eee41a; }
+    &.is-on { background: var(--color-white); color: var(--color-ink); box-shadow: 0 2px 0 #8d8270; }
+    &.is-on .count { background: var(--color-accent); color: var(--color-ink); }
+  }
+
+  .ip-chip {
+    border-radius: 9999px;
+    border: 1px solid var(--color-line);
+    background: var(--color-surface);
+    padding: 0.5rem 1rem;
+    font: 600 0.85rem/1 var(--font-mono);
+    color: #f4eee499;
+    transition: all 150ms;
+    &:hover { color: #fff; }
+  }
+  .ip-chip.is-on { background: #ff5a1f1f; border-color: #ff5a1fa6; color: #fff; }
+}
+
+/* Device rows rendered by the script: re-tint its icon and "online" dot to the palette */
+#device-list li > div:first-child { color: var(--color-accent); background: var(--color-surface-2); box-shadow: inset 0 0 0 1px var(--color-line); }
+#device-list .name { letter-spacing: -0.01em; }
+#device-list .text-\[\#3ddc97\] { color: var(--color-ok); }
+
+/* ---------- Success ---------- */
+.success-disc { box-shadow: 0 0 0 12px #ff5a1f1f, 0 0 0 26px #ff5a1f0d, 0 30px 80px -20px #ff5a1f80; }
 .paired #success { opacity: 1; pointer-events: auto; }
 .paired #success-card { transform: scale(1); }
+.paired .success-disc { animation: pop 700ms cubic-bezier(.2,1.4,.4,1); }
+@keyframes pop { from { transform: scale(.6); } }
 .check { stroke-dasharray: 40; stroke-dashoffset: 40; }
 .paired .check { animation: draw 600ms 250ms ease-out forwards; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: reduce) { .check { stroke-dashoffset: 0; } }
