@@ -52,7 +52,23 @@ Save and reload the page on the phone; no restart needed.
 - Hardened against malicious websites: the server only answers to IPs/localhost/the PC's name (blocks DNS
   rebinding) and only accepts commands from its own page.
 - The management page only opens on the PC itself. Do not expose port 8765 to the internet.
-- Traffic is unencrypted HTTP: fine on a password-protected home Wi-Fi, avoid open/public networks.
+- Plain Wi-Fi traffic is unencrypted HTTP: fine on a password-protected home Wi-Fi, avoid open/public networks.
+  For encryption, use Tailscale (below).
+
+## Encryption with Tailscale (optional)
+
+[Tailscale](https://tailscale.com/download) (free for personal use) puts phone↔PC traffic in an encrypted
+WireGuard tunnel, and also lets the remote work away from home.
+
+1. Install Tailscale on the PC and on the phone, signed in to the same account.
+2. Open the PC page (tray → **Conectar celular**): a **🔒 Tailscale** QR code appears; pair the phone with it.
+   The phone's header then shows **Conectado · criptografado**.
+3. Optional: PC page → **Segurança** → **Aceitar só pelo Tailscale** turns plain Wi-Fi access off entirely
+   (it can only be turned on while Tailscale is running, and it drops unencrypted connections immediately).
+
+A connection counts as "via Tailscale" only if it arrives on the PC's Tailscale adapter. The sender's
+`100.x` address alone is never trusted, because ISPs reuse that range for carrier-grade NAT.
+**Liberar no firewall** also adds a rule for Tailscale's address ranges.
 
 ## Troubleshooting
 

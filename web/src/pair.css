@@ -7,7 +7,7 @@
 
 .view { display: none; }
 .view.active { display: flex; animation: view-in 300ms cubic-bezier(.2,.8,.2,1); }
-section.view.active[data-view="setup"], section.view.active[data-view="password"] { display: block; }
+section.view.active[data-view="setup"] { display: block; }
 @keyframes view-in { from { opacity: 0; transform: translateY(10px); } }
 
 #qr svg { animation: qr-in 450ms cubic-bezier(.2,.8,.2,1); }

@@ -30,10 +30,11 @@ type Device struct {
 }
 
 type Config struct {
-	Port         int        `json:"port"`
-	PasswordHash string     `json:"passwordHash,omitempty"` // bcrypt hash of the remote password
-	Devices      []Device   `json:"devices"`
-	Shortcuts    []Shortcut `json:"shortcuts"`
+	Port          int        `json:"port"`
+	PasswordHash  string     `json:"passwordHash,omitempty"`  // bcrypt hash of the remote password
+	TailscaleOnly bool       `json:"tailscaleOnly,omitempty"` // refuse plain Wi-Fi connections
+	Devices       []Device   `json:"devices"`
+	Shortcuts     []Shortcut `json:"shortcuts"`
 }
 
 func defaultShortcuts() []Shortcut {

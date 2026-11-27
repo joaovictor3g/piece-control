@@ -34,10 +34,11 @@ type Server struct {
 }
 
 type client struct {
-	conn      *websocket.Conn
-	wmu       sync.Mutex
-	deviceID  string
-	shortcuts []Shortcut // snapshot of shortcuts at connect time (indexes match the phone)
+	conn         *websocket.Conn
+	wmu          sync.Mutex
+	deviceID     string
+	viaTailscale bool
+	shortcuts    []Shortcut // snapshot of shortcuts at connect time (indexes match the phone)
 }
 
 func (c *client) write(v any) {
@@ -90,6 +91,7 @@ func (s *Server) Routes() http.Handler {
 	mux.HandleFunc("GET /api/pair/qr", localOnly(s.handlePairQR))
 	mux.HandleFunc("GET /api/pair/status", localOnly(s.handlePairStatus))
 	mux.HandleFunc("POST /api/password", localOnly(s.handleSetPassword))
+	mux.HandleFunc("POST /api/settings", localOnly(s.handleSettings))
 	mux.HandleFunc("DELETE /api/devices/{id}", localOnly(s.handleRemoveDevice))
 	return s.guard(mux)
 }
@@ -169,6 +171,10 @@ func (s *Server) handlePairDevice(w http.ResponseWriter, r *http.Request) {
 	if len([]rune(name)) > 40 {
 		name = string([]rune(name)[:40])
 	}
+	// The phone stores its key per address, so pairing over Tailscale is a separate entry: label it.
+	if accessOf(r) == accessTailscale && !strings.Contains(strings.ToLower(name), "tailscale") {
+		name += " · Tailscale"
+	}
 	token, dev, err := s.addDevice(name)
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
@@ -182,15 +188,24 @@ func (s *Server) handlePairDevice(w http.ResponseWriter, r *http.Request) {
 // ---------- PC page ----------
 
 type pairURL struct {
-	IP  string `json:"ip"`
-	URL string `json:"url"`
+	IP   string `json:"ip"`
+	URL  string `json:"url"`
+	Kind string `json:"kind"` // "tailscale" (encrypted) or "lan"
 }
 
 // The QR only carries the PC's address; whoever scans it still needs the password.
+// Tailscale addresses come first (encrypted); Wi-Fi ones are left out in "Tailscale only" mode.
 func (s *Server) pairURLs() []pairURL {
 	out := []pairURL{}
-	for _, ip := range lanIPs() {
-		out = append(out, pairURL{IP: ip, URL: fmt.Sprintf("http://%s:%d/", ip, s.cfg.Port)})
+	for _, ip := range currentNet().tsIPs {
+		if v4 := ip.To4(); v4 != nil {
+			out = append(out, pairURL{IP: v4.String(), URL: fmt.Sprintf("http://%s:%d/", v4, s.cfg.Port), Kind: "tailscale"})
+		}
+	}
+	if !s.tailscaleOnly() {
+		for _, ip := range lanIPs() {
+			out = append(out, pairURL{IP: ip, URL: fmt.Sprintf("http://%s:%d/", ip, s.cfg.Port), Kind: "lan"})
+		}
 	}
 	return out
 }
@@ -225,7 +240,27 @@ func (s *Server) handlePairInfo(w http.ResponseWriter, r *http.Request) {
 		"urls":        s.pairURLs(),
 		"passwordSet": s.passwordSet(),
 		"devices":     s.devicesView(),
+		"tailscale": map[string]any{
+			"detected": len(currentNet().tsIPs) > 0,
+			"only":     s.tailscaleOnly(),
+		},
 	})
+}
+
+func (s *Server) handleSettings(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		TailscaleOnly bool `json:"tailscaleOnly"`
+	}
+	if err := readJSON(r, &body); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "pedido inválido"})
+		return
+	}
+	if err := s.setTailscaleOnly(body.TailscaleOnly); err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	log.Printf("tailscale-only mode: %v", body.TailscaleOnly)
+	writeJSON(w, 200, map[string]bool{"ok": true})
 }
 
 // handlePairQR returns the QR code matrix; the page draws it as SVG (rounded dots + logo in the middle).
@@ -322,8 +357,9 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c.deviceID = dev.ID
+	c.viaTailscale = accessOf(r) == accessTailscale
 
-	log.Printf("connected: %q (%s)", dev.Name, r.RemoteAddr)
+	log.Printf("connected: %q (%s, tailscale: %v)", dev.Name, r.RemoteAddr, c.viaTailscale)
 	s.mu.Lock()
 	s.clients[c] = true
 	s.mu.Unlock()
@@ -338,7 +374,7 @@ func (s *Server) handleWS(w http.ResponseWriter, r *http.Request) {
 	for i, sc := range c.shortcuts {
 		apps[i] = map[string]string{"name": sc.Name, "target": sc.Target, "icon": sc.Icon}
 	}
-	c.write(map[string]any{"t": "hello", "host": s.host, "device": dev.Name, "apps": apps, "timer": s.timerState()})
+	c.write(map[string]any{"t": "hello", "host": s.host, "device": dev.Name, "encrypted": c.viaTailscale, "apps": apps, "timer": s.timerState()})
 
 	conn.SetReadLimit(64 * 1024)
 	for {

@@ -2,7 +2,16 @@ import "./style.css";
 import "./pair.css";
 
 type Device = { id: string; name: string; created: string; lastSeen: string; online: boolean };
-type PairInfo = { host: string; version: string; port: number; urls: { ip: string; url: string }[]; passwordSet: boolean; devices: Device[] };
+type PairURL = { ip: string; url: string; kind: "tailscale" | "lan" };
+type PairInfo = {
+  host: string;
+  version: string;
+  port: number;
+  urls: PairURL[];
+  passwordSet: boolean;
+  devices: Device[];
+  tailscale: { detected: boolean; only: boolean };
+};
 type Status = { clients: number; pairings: number; devices: Device[] };
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector<T>(sel)!;
@@ -59,8 +68,9 @@ function relTime(iso: string) {
 let passwordSet = false;
 
 function showView(name: string) {
+  if (name === "password") name = "security"; // old link
   if (!passwordSet) name = "setup";
-  if (!["connect", "devices", "password", "setup"].includes(name)) name = "connect";
+  if (!["connect", "devices", "security", "setup"].includes(name)) name = "connect";
   document.querySelectorAll<HTMLElement>("[data-view]").forEach((v) => v.classList.toggle("active", v.dataset.view === name));
   document.querySelectorAll<HTMLElement>("[data-nav]").forEach((a) => a.classList.toggle("is-on", a.dataset.nav === name));
   $("#nav").classList.toggle("hidden", !passwordSet);
@@ -100,6 +110,34 @@ function bindPasswordForm(form: HTMLFormElement, onDone: () => void) {
       button.disabled = false;
     }
   });
+}
+
+// ---------- Tailscale ----------
+function renderTailscale(info: PairInfo) {
+  const { detected, only } = info.tailscale;
+  $("#ts-off").classList.toggle("hidden", detected);
+  $("#ts-off").classList.toggle("flex", !detected);
+  $("#ts-on").classList.toggle("hidden", !detected);
+  $("#ts-on").classList.toggle("flex", detected);
+  $("#ts-hint").classList.toggle("hidden", detected);
+  const toggle = $<HTMLInputElement>("#ts-only");
+  toggle.checked = only;
+  toggle.onchange = async () => {
+    const error = $("#ts-error");
+    error.classList.add("hidden");
+    if (toggle.checked && !confirm("Aceitar só pelo Tailscale? Celulares pareados pelo Wi-Fi vão parar de funcionar até serem pareados pelo QR code do Tailscale.")) {
+      toggle.checked = false;
+      return;
+    }
+    try {
+      await api("/api/settings", { method: "POST", body: JSON.stringify({ tailscaleOnly: toggle.checked }) });
+      location.reload(); // the QR choices change with the mode
+    } catch (err) {
+      toggle.checked = !toggle.checked;
+      error.textContent = (err as Error).message;
+      error.classList.remove("hidden");
+    }
+  };
 }
 
 // ---------- Phones ----------
@@ -188,16 +226,29 @@ async function main() {
   bindPasswordForm($<HTMLFormElement>("#password-form"), () => refreshStatus());
   showView(location.hash.slice(1));
 
+  renderTailscale(info);
+
   if (info.urls.length === 0) {
     $("#qr").innerHTML = '<p class="p-6 text-center text-base font-semibold text-[#e0394b]">Nenhuma rede encontrada.<br>O PC está no Wi-Fi ou no cabo?</p>';
   } else {
     const show = async (i: number) => {
+      const u = info.urls[i];
       const qr = await api<{ rows: string[] }>(`/api/pair/qr?i=${i}`);
       $("#qr").innerHTML = qrSVG(qr.rows);
-      $("#url").textContent = info.urls[i].url;
+      $("#url").textContent = u.url;
+      const ts = u.kind === "tailscale";
+      $("#step1").innerHTML = ts
+        ? 'Tailscale <b class="text-white">ligado no celular</b> (mesma conta)'
+        : 'Celular no <b class="text-white">mesmo Wi-Fi</b> deste PC';
+      const badge = $("#conn-badge");
+      badge.classList.replace("hidden", "flex");
+      badge.className = `flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-bold ${
+        ts ? "bg-[#3ddc97]/15 text-[#7ff0bf]" : "bg-white/8 text-white/60"
+      }`;
+      badge.textContent = ts ? "🔒 Conexão criptografada (Tailscale)" : "Wi-Fi de casa · sem criptografia";
       document.querySelectorAll<HTMLElement>("[data-ip]").forEach((b) => b.classList.toggle("is-on", Number(b.dataset.ip) === i));
     };
-    // PC on more than one network (cable + Wi-Fi, VPN…): let the user pick which IP goes in the QR
+    // Let the user pick which address goes in the QR: Tailscale (encrypted) or each Wi-Fi/cable network
     if (info.urls.length > 1) {
       const list = $("#ips");
       list.classList.replace("hidden", "flex");
@@ -205,7 +256,7 @@ async function main() {
         const b = document.createElement("button");
         b.dataset.ip = String(i);
         b.className = "ip-chip";
-        b.textContent = u.ip;
+        b.textContent = u.kind === "tailscale" ? `🔒 Tailscale · ${u.ip}` : `Wi-Fi · ${u.ip}`;
         b.addEventListener("click", () => show(i));
         list.append(b);
       });

@@ -1,7 +1,7 @@
 export type Status = "connecting" | "online" | "offline" | "auth";
 
 export type ServerMsg =
-  | { t: "hello"; host: string; apps: AppInfo[]; timer: TimerState }
+  | { t: "hello"; host: string; encrypted?: boolean; apps: AppInfo[]; timer: TimerState }
   | { t: "timer"; timer: TimerState }
   | { t: "error"; code: string; msg: string }
   | { t: "pong" };

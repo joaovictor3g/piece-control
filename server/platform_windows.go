@@ -322,9 +322,14 @@ func onFirstRun() {
 // ---------- Firewall ----------
 
 func allowFirewall() error {
-	rule := `name="Controle Remoto"`
-	cmd := fmt.Sprintf(`/c netsh advfirewall firewall delete rule %s >nul & netsh advfirewall firewall add rule %s dir=in action=allow program="%s" enable=yes profile=private,domain remoteip=localsubnet`,
-		rule, rule, exePath())
+	exe := exePath()
+	// Two rules: home Wi-Fi (private networks, local subnet only) and the Tailscale tunnel, whose
+	// adapter may be classified as a public network. The app itself still checks every connection.
+	cmd := fmt.Sprintf(`/c netsh advfirewall firewall delete rule name="Controle Remoto" >nul`+
+		` & netsh advfirewall firewall delete rule name="Controle Remoto (Tailscale)" >nul`+
+		` & netsh advfirewall firewall add rule name="Controle Remoto" dir=in action=allow program="%s" enable=yes profile=private,domain remoteip=localsubnet`+
+		` & netsh advfirewall firewall add rule name="Controle Remoto (Tailscale)" dir=in action=allow program="%s" enable=yes profile=any remoteip=100.64.0.0/10,fd7a:115c:a1e0::/48`,
+		exe, exe)
 	return shellExecute("runas", "cmd.exe", cmd, windows.SW_HIDE) // "runas" = asks for admin rights
 }
 

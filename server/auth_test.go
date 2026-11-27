@@ -80,3 +80,46 @@ func TestLimiterGlobal(t *testing.T) {
 		t.Fatalf("global lock should last ~10 min for anyone, got %v", d)
 	}
 }
+
+func TestClassifyTailscale(t *testing.T) {
+	_, lan, _ := net.ParseCIDR("192.168.1.0/24")
+	tsIP := net.ParseIP("100.101.102.103") // the PC's address on the Tailscale adapter
+	snap := netSnapshot{nets: []*net.IPNet{lan}, tsIPs: []net.IP{tsIP}}
+	noTS := netSnapshot{nets: []*net.IPNet{lan}}
+
+	cases := []struct {
+		name          string
+		remote, local string
+		snap          netSnapshot
+		tsOnly        bool
+		want          access
+	}{
+		{"phone over the tunnel", "100.80.1.2", "100.101.102.103", snap, false, accessTailscale},
+		{"phone over the tunnel, tailscale-only", "100.80.1.2", "100.101.102.103", snap, true, accessTailscale},
+		{"phone on Wi-Fi", "192.168.1.40", "192.168.1.10", snap, false, accessLocal},
+		{"phone on Wi-Fi, tailscale-only", "192.168.1.40", "192.168.1.10", snap, true, accessDenied},
+		// ISP carrier-grade NAT reuses 100.64/10: a 100.x sender that did NOT arrive on the
+		// Tailscale adapter must be refused.
+		{"CGNAT neighbour hitting the Wi-Fi address", "100.80.1.2", "192.168.1.10", snap, false, accessDenied},
+		{"100.x sender with no Tailscale on the PC", "100.80.1.2", "100.101.102.103", noTS, false, accessDenied},
+		{"internet", "8.8.8.8", "192.168.1.10", snap, false, accessDenied},
+		{"the PC itself, tailscale-only", "127.0.0.1", "127.0.0.1", snap, true, accessLocal},
+	}
+	for _, c := range cases {
+		got := classify(net.ParseIP(c.remote), net.ParseIP(c.local), c.snap, c.tsOnly)
+		if got != c.want {
+			t.Errorf("%s: classify = %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
+func TestTailscaleRange(t *testing.T) {
+	for ip, want := range map[string]bool{
+		"100.64.0.1": true, "100.127.255.254": true, "100.128.0.1": false,
+		"fd7a:115c:a1e0::1": true, "fd00::1": false, "192.168.1.1": false,
+	} {
+		if got := inTailscaleRange(net.ParseIP(ip)); got != want {
+			t.Errorf("inTailscaleRange(%s) = %v, want %v", ip, got, want)
+		}
+	}
+}

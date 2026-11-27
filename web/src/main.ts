@@ -160,8 +160,12 @@ function start(token: string) {
     auth: "bg-danger",
   };
   let everOnline = false;
+  let encrypted = false;
+  const paintStatusText = (s: Status) => {
+    $("#status-text").textContent = s === "online" && encrypted ? "Conectado · criptografado" : statusText[s];
+  };
   conn.onStatus = (s) => {
-    $("#status-text").textContent = statusText[s];
+    paintStatusText(s);
     $("#status-dot").className = `size-2 rounded-full ${statusColor[s]}`;
     if (s === "online") everOnline = true;
     const showBanner = everOnline && (s === "offline" || s === "connecting");
@@ -176,10 +180,14 @@ function start(token: string) {
   conn.onMessage = (m) => {
     if (m.t === "hello") {
       $("#host").textContent = m.host;
+      encrypted = !!m.encrypted;
+      paintStatusText(conn.status);
       renderApps(m.apps);
       setTimer(m.timer);
     } else if (m.t === "timer") {
       setTimer(m.timer);
+    } else if (m.t === "error" && m.code === "tailscale-only") {
+      $("#offline-text").textContent = "Só pelo Tailscale: ligue o Tailscale no celular e use o QR code do Tailscale";
     } else if (m.t === "error" && m.code !== "auth") {
       toast(m.msg);
     }
