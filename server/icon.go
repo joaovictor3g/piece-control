@@ -2,89 +2,102 @@ package main
 
 import (
 	"bytes"
+	"embed"
 	"encoding/binary"
-	"math"
+	"fmt"
+	"image"
+	"image/draw"
+	"image/png"
 )
 
-// iconICO draws the icon (purple rounded square with a "play" glyph) and returns a 32x32 .ico.
-// Generated in code so the project needs no binary assets.
+// The logo, pre-rendered at each size (the small ones from the simplified 16px-grid variant).
+//
+//go:embed assets/icon-*.png
+var iconAssets embed.FS
+
+var iconSizes = []int{16, 24, 32, 48, 64, 256}
+
+// iconICO builds a multi-size .ico (tray and .exe icon) from the embedded PNG renders. Sizes up to 64
+// are stored as 32-bit bitmaps (what the tray's LoadImage handles best); 256 is stored as PNG, as
+// Windows expects for large icons.
 func iconICO() []byte {
-	const size, ss = 32, 4 // ss = supersampling for smooth edges
-	pixels := make([]byte, 0, size*size*4)
-
-	inRoundRect := func(x, y float64) bool {
-		const r = 8.0
-		dx := math.Max(math.Max(r-x, 0), x-(size-r))
-		dy := math.Max(math.Max(r-y, 0), y-(size-r))
-		return dx*dx+dy*dy <= r*r
+	type entry struct {
+		size int
+		data []byte
 	}
-	ax, ay, bx, by, cx, cy := 12.5, 9.75, 12.5, 22.25, 24.0, 16.0
-	sign := func(px, py, x1, y1, x2, y2 float64) float64 { return (px-x2)*(y1-y2) - (x1-x2)*(py-y2) }
-	inTriangle := func(x, y float64) bool {
-		d1, d2, d3 := sign(x, y, ax, ay, bx, by), sign(x, y, bx, by, cx, cy), sign(x, y, cx, cy, ax, ay)
-		neg := d1 < 0 || d2 < 0 || d3 < 0
-		pos := d1 > 0 || d2 > 0 || d3 > 0
-		return !(neg && pos)
-	}
-
-	// Rows bottom-up, as the DIB format requires; channels in BGRA order.
-	for row := size - 1; row >= 0; row-- {
-		for col := 0; col < size; col++ {
-			var cover, tri float64
-			for sy := 0; sy < ss; sy++ {
-				for sx := 0; sx < ss; sx++ {
-					x := float64(col) + (float64(sx)+0.5)/ss
-					y := float64(row) + (float64(sy)+0.5)/ss
-					if inRoundRect(x, y) {
-						cover++
-						if inTriangle(x, y) {
-							tri++
-						}
-					}
-				}
-			}
-			if cover == 0 {
-				pixels = append(pixels, 0, 0, 0, 0)
-				continue
-			}
-			t := (float64(col) + float64(row)) / (2 * size) // diagonal gradient #8b7dff → #5b4be0
-			r := 0x8b + (0x5b-0x8b)*t
-			g := 0x7d + (0x4b-0x7d)*t
-			b := 0xff + (0xe0-0xff)*t
-			w := tri / cover
-			mix := func(c float64) byte { return byte(c + (255-c)*w) }
-			pixels = append(pixels, mix(b), mix(g), mix(r), byte(255*cover/(ss*ss)))
+	var entries []entry
+	for _, size := range iconSizes {
+		raw, err := iconAssets.ReadFile(fmt.Sprintf("assets/icon-%d.png", size))
+		if err != nil {
+			continue
 		}
+		if size >= 256 {
+			entries = append(entries, entry{size, raw})
+			continue
+		}
+		img, err := png.Decode(bytes.NewReader(raw))
+		if err != nil {
+			continue
+		}
+		entries = append(entries, entry{size, dibIcon(img, size)})
 	}
-
-	andMask := make([]byte, size*4) // 1 bit per pixel, rows padded to 32 bits; all zero = use the alpha channel
-	imgSize := 40 + len(pixels) + len(andMask)
 
 	var buf bytes.Buffer
 	w := func(v any) { binary.Write(&buf, binary.LittleEndian, v) }
 	// ICONDIR
 	w(uint16(0))
 	w(uint16(1))
-	w(uint16(1))
-	// ICONDIRENTRY
-	buf.Write([]byte{size, size, 0, 0})
-	w(uint16(1))
-	w(uint16(32))
-	w(uint32(imgSize))
-	w(uint32(6 + 16))
-	// BITMAPINFOHEADER (double height: image + mask)
+	w(uint16(len(entries)))
+	// ICONDIRENTRY for each image, then the image data
+	offset := 6 + 16*len(entries)
+	for _, e := range entries {
+		dim := byte(e.size)
+		if e.size >= 256 {
+			dim = 0 // 0 means 256
+		}
+		buf.Write([]byte{dim, dim, 0, 0})
+		w(uint16(1))
+		w(uint16(32))
+		w(uint32(len(e.data)))
+		w(uint32(offset))
+		offset += len(e.data)
+	}
+	for _, e := range entries {
+		buf.Write(e.data)
+	}
+	return buf.Bytes()
+}
+
+// dibIcon encodes an image as an ICO bitmap entry: BITMAPINFOHEADER (double height: image + mask),
+// 32-bit BGRA rows bottom-up, then an all-zero AND mask (transparency comes from the alpha channel).
+func dibIcon(src image.Image, size int) []byte {
+	img := image.NewNRGBA(image.Rect(0, 0, size, size))
+	draw.Draw(img, img.Bounds(), src, src.Bounds().Min, draw.Src)
+
+	pixels := make([]byte, 0, size*size*4)
+	for y := size - 1; y >= 0; y-- {
+		for x := 0; x < size; x++ {
+			c := img.NRGBAAt(x, y)
+			pixels = append(pixels, c.B, c.G, c.R, c.A)
+		}
+	}
+	maskRow := ((size + 31) / 32) * 4
+	mask := make([]byte, maskRow*size)
+
+	var buf bytes.Buffer
+	w := func(v any) { binary.Write(&buf, binary.LittleEndian, v) }
 	w(uint32(40))
 	w(int32(size))
 	w(int32(size * 2))
 	w(uint16(1))
 	w(uint16(32))
 	w(uint32(0))
-	w(uint32(len(pixels) + len(andMask)))
+	w(uint32(len(pixels) + len(mask)))
 	w(int32(0))
 	w(int32(0))
 	w(uint32(0))
 	w(uint32(0))
 	buf.Write(pixels)
-	buf.Write(andMask)
+	buf.Write(mask)
 	return buf.Bytes()
 }

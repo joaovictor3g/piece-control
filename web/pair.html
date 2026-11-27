@@ -75,6 +75,11 @@
                 <div class="size-10 animate-spin rounded-full border-4 border-accent border-t-transparent"></div>
               </div>
             </div>
+            <div class="flex flex-col items-center gap-1.5">
+              <span class="label-mono text-white/45">ou digite o código</span>
+              <span id="pair-code-display" class="font-mono text-[2.1rem] leading-none font-bold tracking-[0.18em] text-white">····-····</span>
+              <span class="text-sm text-white/40">vale uma vez · muda sozinho</span>
+            </div>
             <div id="conn-badge" class="hidden items-center gap-2 rounded-full px-4 py-1.5 text-sm font-bold"></div>
             <div id="ips" class="hidden flex-wrap justify-center gap-2"></div>
           </div>
@@ -89,7 +94,7 @@
             <ol class="flex flex-col gap-4 text-lg font-medium text-white/80 lg:text-xl">
               <li class="flex items-center gap-4"><span class="step">1</span><span id="step1">Celular no <b class="text-white">mesmo Wi-Fi</b> deste PC</span></li>
               <li class="flex items-center gap-4"><span class="step">2</span><span>Escaneie o QR code e <b class="text-white">abra o link</b></span></li>
-              <li class="flex items-center gap-4"><span class="step">3</span><span>Digite a <b class="text-white">senha do controle</b></span></li>
+              <li class="flex items-center gap-4"><span class="step">3</span><span>Digite a <b class="text-white">senha do controle</b> no celular</span></li>
             </ol>
             <div class="flex items-center gap-3 self-start rounded-full border border-line bg-surface/80 py-2.5 pr-5 pl-4 text-base font-semibold text-white/80 backdrop-blur">
               <span class="relative flex size-3">
@@ -121,6 +126,16 @@
             <button id="remove-all" class="btn-ghost btn-danger">Remover todos</button>
           </div>
           <ul id="device-list" class="flex flex-col gap-3"></ul>
+          <div id="failures" class="card hidden flex-col gap-3 border-danger/30 p-6">
+            <div class="flex items-center gap-3">
+              <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-danger/15 text-danger">
+                <svg viewBox="0 0 24 24" class="size-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>
+              </span>
+              <p id="failures-title" class="text-lg font-bold"></p>
+            </div>
+            <p class="text-white/55">Se não foi você, troque a senha em Segurança (marcando "desconectar todos") e confira os celulares acima.</p>
+            <ul id="failures-list" class="flex flex-col gap-1 font-mono text-sm text-white/65"></ul>
+          </div>
           <div id="device-empty" class="card hidden flex-col items-center gap-4 p-12 text-center text-white/55">
             <span class="grid size-16 place-items-center rounded-2xl border border-dashed border-white/20 text-white/40">
               <svg viewBox="0 0 24 24" class="size-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>
@@ -175,18 +190,47 @@
             <p id="ts-error" class="form-error hidden"></p>
           </div>
 
+          <!-- HTTPS over Tailscale -->
+          <div id="https-card" class="card hidden flex-col gap-5 p-8">
+            <div class="flex items-center gap-4">
+              <span class="grid size-12 place-items-center rounded-2xl border border-line bg-surface-2 text-accent">
+                <svg viewBox="0 0 24 24" class="size-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
+              </span>
+              <div>
+                <h2 class="text-2xl font-extrabold tracking-tight">HTTPS no celular</h2>
+                <p class="text-white/55">Com certificado do Tailscale, a chave do celular fica trancada no próprio navegador.</p>
+              </div>
+            </div>
+            <div id="https-on" class="hidden">
+              <p class="rounded-2xl border border-ok/30 bg-ok/10 px-5 py-4 text-base font-semibold text-ok">
+                ✓ HTTPS ativo · <span id="https-name" class="font-mono text-white/85"></span>
+              </p>
+            </div>
+            <div id="https-off" class="hidden">
+              <div class="flex flex-col gap-4">
+                <p class="label-mono text-warn"><span id="https-error"></span></p>
+                <ol class="flex flex-col gap-3 text-base font-medium text-white/80">
+                  <li class="flex items-center gap-3"><span class="step !size-8 !text-sm">1</span><span>Abra <a href="https://login.tailscale.com/admin/dns" target="_blank" rel="noopener" class="font-semibold text-accent-2 underline decoration-accent/40 underline-offset-4">login.tailscale.com/admin/dns</a></span></li>
+                  <li class="flex items-center gap-3"><span class="step !size-8 !text-sm">2</span><span>Ative <b class="text-white">HTTPS Certificates</b> (o MagicDNS precisa estar ligado)</span></li>
+                  <li class="flex items-center gap-3"><span class="step !size-8 !text-sm">3</span><span>Volte e clique em <b class="text-white">Verificar de novo</b></span></li>
+                </ol>
+                <button id="https-recheck" class="btn-ghost self-start">Verificar de novo</button>
+              </div>
+            </div>
+          </div>
+
           <!-- Change password -->
           <div class="card flex flex-col gap-6 p-8">
             <div>
               <h2 class="text-2xl font-extrabold tracking-tight">Trocar senha</h2>
-              <p class="mt-1 text-white/55">Os celulares já pareados continuam funcionando, a menos que você marque a opção abaixo.</p>
+              <p class="mt-1 text-white/55">Por segurança, trocar a senha desconecta todos os celulares (desmarque abaixo para mantê-los).</p>
             </div>
             <form id="password-form" class="flex flex-col gap-4">
               <input name="current" type="password" autocomplete="current-password" placeholder="Senha atual" class="field" required />
               <input name="password" type="password" autocomplete="new-password" placeholder="Nova senha (mín. 10 caracteres)" class="field" required />
               <input name="confirm" type="password" autocomplete="new-password" placeholder="Repita a nova senha" class="field" required />
               <label class="flex items-center gap-3 text-base font-semibold text-white/75">
-                <input name="logoutAll" type="checkbox" class="size-5 accent-accent" /> Desconectar todos os celulares
+                <input name="logoutAll" type="checkbox" checked class="size-5 accent-accent" /> Desconectar todos os celulares
               </label>
               <p class="form-error hidden"></p>
               <p class="form-ok hidden"></p>

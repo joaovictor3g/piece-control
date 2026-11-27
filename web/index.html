@@ -254,6 +254,14 @@
             <input id="pair-name" maxlength="40" autocomplete="off"
               class="h-14 rounded-2xl border border-line bg-[#0b0a08] px-4 text-base outline-none focus:border-accent/70" />
           </label>
+          <!-- Shown only when the page wasn't opened from the QR code (which carries the code) -->
+          <div id="pair-code-field">
+            <label class="flex flex-col gap-1.5">
+              <span class="label-mono px-1">Código na tela do PC</span>
+              <input id="pair-code" maxlength="9" autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="ABCD-1234"
+                class="h-14 rounded-2xl border border-line bg-[#0b0a08] px-4 font-mono text-lg tracking-[0.22em] uppercase outline-none placeholder:tracking-[0.22em] placeholder:text-white/25 focus:border-accent/70" />
+            </label>
+          </div>
           <label class="flex flex-col gap-1.5">
             <span class="label-mono px-1">Senha do controle</span>
             <input id="pair-password" type="password" autocomplete="current-password" enterkeyhint="go"
@@ -264,7 +272,7 @@
         </form>
 
         <p class="text-[0.78rem] leading-relaxed text-muted">
-          Esqueceu a senha? No PC, clique com o botão direito no ícone do Piece Control (perto do relógio) → <b class="font-semibold text-white/85">Celulares e senha</b>.
+          Esqueceu a senha? No PC, clique com o botão direito no ícone do Piece Control (perto do relógio) → <b class="font-semibold text-white/85">Celulares e segurança</b>.
         </p>
       </div>
     </div>

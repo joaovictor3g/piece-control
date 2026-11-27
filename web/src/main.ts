@@ -107,7 +107,9 @@ async function showPairing(message?: string) {
       $("#pair-form").classList.toggle("opacity-40", !info.passwordSet);
       submit.disabled = !info.passwordSet;
       $("#pairing-text").textContent = info.passwordSet
-        ? "Digite a senha do controle que você criou no PC."
+        ? codeField && !codeField.classList.contains("hidden")
+          ? "Digite o código que aparece na tela do PC e a senha do controle."
+          : "Digite a senha do controle que você criou no PC."
         : "Primeiro crie a senha do controle na tela do PC (ela abre sozinha quando o programa inicia).";
       if (!info.passwordSet) setTimeout(refreshInfo, 3000);
     } catch {

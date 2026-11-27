@@ -417,3 +417,13 @@ func TestHostAcceptsOnlyThisPCsTailscaleName(t *testing.T) {
 		t.Fatal("another *.ts.net name accepted")
 	}
 }
+
+func TestIconICO(t *testing.T) {
+	ico := iconICO()
+	if len(ico) < 6 || ico[2] != 1 {
+		t.Fatal("not an .ico")
+	}
+	if n := int(ico[4]) | int(ico[5])<<8; n != len(iconSizes) {
+		t.Fatalf("%d sizes in the .ico, want %d", n, len(iconSizes))
+	}
+}
