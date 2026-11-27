@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16">
+  <!-- Piece Control, pixel-fitted for 16–32 px: no arrows, bigger OK button -->
+  <path d="M8 0C1.6 0 0 1.6 0 8s1.6 8 8 8 8-1.6 8-8S14.4 0 8 0Z" fill="#FF5A1F"/>
+  <rect x="3" y="3" width="3" height="10" rx="1" fill="#15120E"/>
+  <circle cx="9" cy="7" r="3" fill="none" stroke="#15120E" stroke-width="2"/>
+  <circle cx="9" cy="7" r="1" fill="#F2ECE1"/>
+</svg>

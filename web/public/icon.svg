@@ -1,1 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#8b7dff"/><stop offset="1" stop-color="#5b4be0"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="url(#g)"/><path d="M25 19.5v25a2 2 0 0 0 3 1.7l20-12.5a2 2 0 0 0 0-3.4l-20-12.5a2 2 0 0 0-3 1.7z" fill="#fff"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Piece Control: a "P" whose bowl is a remote's D-pad (arrows + OK button) -->
+  <path d="M32 2C9 2 2 9 2 32s7 30 30 30 30-7 30-30S55 2 32 2Z" fill="#FF5A1F"/>
+  <rect x="16.5" y="15" width="10" height="35" rx="3.5" fill="#15120E"/>
+  <circle cx="34.5" cy="28.75" r="9.75" fill="none" stroke="#15120E" stroke-width="7.5"/>
+  <g fill="#FF5A1F">
+    <path d="M34.5 17.2l2.7 3.2h-5.4z"/>
+    <path d="M34.5 40.3l2.7-3.2h-5.4z"/>
+    <path d="M46.05 28.75l-3.2 2.7v-5.4z"/>
+  </g>
+  <circle cx="34.5" cy="28.75" r="2.9" fill="#F2ECE1"/>
+</svg>

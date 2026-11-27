@@ -3,38 +3,37 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover, interactive-widget=resizes-content" />
-    <meta name="theme-color" content="#0e0d17" />
+    <meta name="theme-color" content="#0e0d0b" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="Controle" />
+    <meta name="apple-mobile-web-app-title" content="Piece Control" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/icon.svg" />
-    <title>Controle Remoto</title>
+    <link rel="icon" href="/icon-small.svg" type="image/svg+xml" sizes="16x16 24x24 32x32" />
+    <link rel="apple-touch-icon" href="/icon-180.png" />
+    <title>Piece Control</title>
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body class="font-sans text-white antialiased">
     <div id="app" class="mx-auto flex h-dvh max-w-md flex-col pt-[env(safe-area-inset-top)]">
       <!-- Header -->
-      <header class="flex items-center gap-1 px-4 pt-3 pb-2">
-        <div class="flex min-w-0 items-center gap-2.5 rounded-full border border-line bg-surface/70 py-1.5 pr-4 pl-2 backdrop-blur">
-          <span class="grid size-7 shrink-0 place-items-center rounded-full bg-surface-2">
+      <header class="flex items-center gap-3 px-4 pt-3 pb-2">
+        <img src="/icon.svg" class="size-10 shrink-0 drop-shadow-[0_6px_14px_#ff5a1f40]" alt="Piece Control" />
+        <div class="min-w-0 flex-1 leading-tight">
+          <div id="host" class="truncate text-[0.98rem] font-bold tracking-tight">Piece Control</div>
+          <div class="mt-0.5 flex items-center gap-1.5">
             <span id="status-dot" class="size-2 rounded-full bg-warn"></span>
-          </span>
-          <div class="min-w-0 leading-tight">
-            <div id="host" class="truncate text-[0.82rem] font-bold">Controle Remoto</div>
-            <div id="status-text" class="truncate text-[0.68rem] font-medium text-muted">Conectando…</div>
+            <span id="status-text" class="truncate font-mono text-[0.6rem] font-semibold tracking-[0.1em] text-muted uppercase">Conectando…</span>
           </div>
         </div>
-        <div class="flex-1"></div>
         <button id="kbd-toggle" class="icon-btn" aria-label="Teclado"><i data-lucide="keyboard"></i></button>
         <button id="open-settings" class="icon-btn" aria-label="Ajustes"><i data-lucide="settings-2"></i></button>
       </header>
 
       <main class="relative min-h-0 flex-1">
         <!-- Remote -->
-        <section data-tab-panel="remote" class="h-full flex-col items-center justify-evenly gap-5 overflow-y-auto px-5 py-2">
+        <section data-tab-panel="remote" class="h-full flex-col items-center justify-evenly gap-6 overflow-y-auto px-5 py-3">
           <div class="grid w-full grid-cols-3 gap-3">
             <button class="key h-12" data-key="esc"><i data-lucide="undo-2"></i>Voltar</button>
             <button class="key h-12" data-combo="alt+tab"><i data-lucide="layers"></i>Alt+Tab</button>
@@ -42,10 +41,10 @@
           </div>
 
           <div class="dpad shrink-0">
-            <button class="dpad-btn dpad-up" data-key="up" data-repeat aria-label="Cima"><i data-lucide="chevron-up"></i></button>
-            <button class="dpad-btn dpad-down" data-key="down" data-repeat aria-label="Baixo"><i data-lucide="chevron-down"></i></button>
-            <button class="dpad-btn dpad-left" data-key="left" data-repeat aria-label="Esquerda"><i data-lucide="chevron-left"></i></button>
-            <button class="dpad-btn dpad-right" data-key="right" data-repeat aria-label="Direita"><i data-lucide="chevron-right"></i></button>
+            <button class="dpad-btn dpad-up" data-key="up" data-repeat aria-label="Cima"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 7.5 17.5 15h-11z" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg></button>
+            <button class="dpad-btn dpad-down" data-key="down" data-repeat aria-label="Baixo"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 16.5 17.5 9h-11z" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg></button>
+            <button class="dpad-btn dpad-left" data-key="left" data-repeat aria-label="Esquerda"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 12 15 6.5v11z" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg></button>
+            <button class="dpad-btn dpad-right" data-key="right" data-repeat aria-label="Direita"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 12 9 6.5v11z" fill="currentColor" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/></svg></button>
             <button class="key key-accent dpad-ok" data-key="enter">OK</button>
           </div>
 
@@ -56,7 +55,7 @@
               <button data-key="voldown" data-repeat aria-label="Diminuir volume"><i data-lucide="minus"></i></button>
             </div>
             <div class="flex flex-col items-center gap-4">
-              <button class="key key-accent size-20 rounded-full" data-key="playpause" aria-label="Play/pause">
+              <button class="key key-paper size-20 rounded-full" data-key="playpause" aria-label="Play/pause">
                 <i data-lucide="play" class="!size-6 fill-current"></i><i data-lucide="pause" class="-ml-2 !size-6 fill-current"></i>
               </button>
               <div class="flex gap-2.5">
@@ -74,54 +73,54 @@
         </section>
 
         <!-- Touchpad -->
-        <section data-tab-panel="mouse" class="h-full flex-col gap-3 px-4 pt-1 pb-3">
+        <section data-tab-panel="mouse" class="h-full flex-col gap-4 px-4 pt-2 pb-4">
           <div id="pad" class="relative min-h-0 flex-1 rounded-[1.75rem]">
             <div id="pad-hint" class="pointer-events-none absolute inset-0 grid place-items-center pr-14 pl-8 text-center">
-              <div class="flex flex-col items-center gap-3 text-[0.8rem] leading-relaxed text-muted/80">
-                <i data-lucide="mouse-pointer-2" class="size-7 text-accent-2/70"></i>
-                <div><b class="text-white/80">1 dedo</b> move · toque clica</div>
-                <div><b class="text-white/80">2 dedos</b> rolam · toque = botão direito</div>
-                <div><b class="text-white/80">Segure</b> para arrastar</div>
+              <div class="flex flex-col items-center gap-2.5 text-[0.8rem] leading-relaxed text-muted">
+                <span class="mb-1 grid size-12 place-items-center rounded-full border border-line text-accent"><i data-lucide="mouse-pointer-2" class="size-5"></i></span>
+                <div><b class="font-semibold text-white/85">1 dedo</b> move · toque clica</div>
+                <div><b class="font-semibold text-white/85">2 dedos</b> rolam · toque = botão direito</div>
+                <div><b class="font-semibold text-white/85">Segure</b> para arrastar</div>
               </div>
             </div>
-            <div id="scroll-strip" class="absolute inset-y-4 right-3 flex w-9 flex-col items-center justify-between rounded-full border border-dashed border-line py-3 text-muted/60">
+            <div id="scroll-strip" class="absolute inset-y-4 right-3 flex w-10 flex-col items-center justify-between rounded-full py-3 text-muted">
               <i data-lucide="chevron-up" class="size-4"></i>
-              <span class="text-[0.55rem] font-bold tracking-[0.2em] [writing-mode:vertical-rl]">ROLAR</span>
+              <span class="rounded-full bg-bg px-0.5 py-2 font-mono text-[0.55rem] font-bold tracking-[0.22em] [writing-mode:vertical-rl]">ROLAR</span>
               <i data-lucide="chevron-down" class="size-4"></i>
             </div>
           </div>
-          <div class="grid grid-cols-2 gap-3">
-            <button class="key h-14" data-mouse="left"><i data-lucide="mouse-left"></i>Esquerdo</button>
-            <button class="key h-14" data-mouse="right">Direito<i data-lucide="mouse-right"></i></button>
+          <div class="grid grid-cols-2 gap-2">
+            <button class="key h-16 rounded-l-[1.5rem] rounded-r-lg" data-mouse="left"><i data-lucide="mouse-left"></i>Esquerdo</button>
+            <button class="key h-16 rounded-l-lg rounded-r-[1.5rem]" data-mouse="right">Direito<i data-lucide="mouse-right"></i></button>
           </div>
         </section>
 
         <!-- Apps & web -->
         <section data-tab-panel="apps" class="h-full flex-col overflow-y-auto px-4 pt-1 pb-6">
-          <form id="url-form" class="flex items-center gap-2 rounded-full border border-line bg-surface py-1.5 pr-1.5 pl-4 focus-within:border-accent/70">
+          <form id="url-form" class="mt-1 flex items-center gap-2 rounded-full border border-line bg-[#0b0a08] py-1.5 pr-1.5 pl-4 shadow-[inset_0_2px_0_#0000004d] focus-within:border-accent/70">
             <i data-lucide="search" class="size-4.5 shrink-0 text-muted"></i>
             <input id="url-input" type="text" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="go"
               placeholder="Pesquisar ou digitar endereço"
-              class="min-w-0 flex-1 bg-transparent py-2 text-[0.95rem] outline-none placeholder:text-muted" />
+              class="min-w-0 flex-1 bg-transparent py-2 text-[0.95rem] outline-none placeholder:text-muted/80" />
             <button class="key key-accent size-10 shrink-0 rounded-full" aria-label="Abrir"><i data-lucide="arrow-right"></i></button>
           </form>
 
-          <div id="apps" class="mt-5 grid grid-cols-4 gap-x-2 gap-y-4"></div>
+          <div id="apps" class="mt-6 grid grid-cols-4 gap-x-2 gap-y-5"></div>
 
           <p class="section-title">Navegador</p>
           <div class="grid grid-cols-4 gap-2.5">
-            <button class="key h-16 flex-col !gap-1 text-[0.66rem] text-muted" data-combo="alt+left"><i data-lucide="arrow-left"></i>Voltar</button>
-            <button class="key h-16 flex-col !gap-1 text-[0.66rem] text-muted" data-combo="alt+right"><i data-lucide="arrow-right"></i>Avançar</button>
-            <button class="key h-16 flex-col !gap-1 text-[0.66rem] text-muted" data-key="f5"><i data-lucide="refresh-cw"></i>Recarregar</button>
-            <button class="key h-16 flex-col !gap-1 text-[0.66rem] text-muted" data-combo="ctrl+l"><i data-lucide="link"></i>Endereço</button>
-            <button class="key h-16 flex-col !gap-1 text-[0.66rem] text-muted" data-combo="ctrl+t"><i data-lucide="plus"></i>Nova aba</button>
-            <button class="key h-16 flex-col !gap-1 text-[0.66rem] text-muted" data-combo="ctrl+w"><i data-lucide="x"></i>Fechar aba</button>
-            <button class="key h-16 flex-col !gap-1 text-[0.66rem] text-muted" data-combo="ctrl+shift+tab"><i data-lucide="chevrons-left"></i>Aba ant.</button>
-            <button class="key h-16 flex-col !gap-1 text-[0.66rem] text-muted" data-combo="ctrl+tab"><i data-lucide="chevrons-right"></i>Próx. aba</button>
-            <button class="key h-16 flex-col !gap-1 text-[0.66rem] text-muted" data-combo="ctrl+minus"><i data-lucide="zoom-out"></i>Zoom −</button>
-            <button class="key h-16 flex-col !gap-1 text-[0.66rem] text-muted" data-combo="ctrl+0"><i data-lucide="scan"></i>100%</button>
-            <button class="key h-16 flex-col !gap-1 text-[0.66rem] text-muted" data-combo="ctrl+plus"><i data-lucide="zoom-in"></i>Zoom +</button>
-            <button class="key h-16 flex-col !gap-1 text-[0.66rem] text-muted" data-key="f11"><i data-lucide="expand"></i>F11</button>
+            <button class="key h-16 flex-col !gap-1.5 text-[0.64rem] text-white/70" data-combo="alt+left"><i data-lucide="arrow-left"></i>Voltar</button>
+            <button class="key h-16 flex-col !gap-1.5 text-[0.64rem] text-white/70" data-combo="alt+right"><i data-lucide="arrow-right"></i>Avançar</button>
+            <button class="key h-16 flex-col !gap-1.5 text-[0.64rem] text-white/70" data-key="f5"><i data-lucide="refresh-cw"></i>Recarregar</button>
+            <button class="key h-16 flex-col !gap-1.5 text-[0.64rem] text-white/70" data-combo="ctrl+l"><i data-lucide="link"></i>Endereço</button>
+            <button class="key h-16 flex-col !gap-1.5 text-[0.64rem] text-white/70" data-combo="ctrl+t"><i data-lucide="plus"></i>Nova aba</button>
+            <button class="key h-16 flex-col !gap-1.5 text-[0.64rem] text-white/70" data-combo="ctrl+w"><i data-lucide="x"></i>Fechar aba</button>
+            <button class="key h-16 flex-col !gap-1.5 text-[0.64rem] text-white/70" data-combo="ctrl+shift+tab"><i data-lucide="chevrons-left"></i>Aba ant.</button>
+            <button class="key h-16 flex-col !gap-1.5 text-[0.64rem] text-white/70" data-combo="ctrl+tab"><i data-lucide="chevrons-right"></i>Próx. aba</button>
+            <button class="key h-16 flex-col !gap-1.5 text-[0.64rem] text-white/70" data-combo="ctrl+minus"><i data-lucide="zoom-out"></i>Zoom −</button>
+            <button class="key h-16 flex-col !gap-1.5 text-[0.64rem] text-white/70" data-combo="ctrl+0"><i data-lucide="scan"></i>100%</button>
+            <button class="key h-16 flex-col !gap-1.5 text-[0.64rem] text-white/70" data-combo="ctrl+plus"><i data-lucide="zoom-in"></i>Zoom +</button>
+            <button class="key h-16 flex-col !gap-1.5 text-[0.64rem] text-white/70" data-key="f11"><i data-lucide="expand"></i>F11</button>
           </div>
 
           <p class="section-title">Janelas</p>
@@ -139,72 +138,72 @@
           <div class="grid grid-cols-2 gap-3">
             <button class="key h-28 flex-col !items-start !justify-between rounded-3xl p-4 text-left" data-power="shutdown" data-hold style="--hold-color: var(--color-danger)">
               <span class="grid size-10 place-items-center rounded-full bg-danger/15 text-danger"><i data-lucide="power"></i></span>
-              <span><span class="block text-[0.95rem] font-bold">Desligar</span><span class="text-[0.68rem] font-medium text-muted">segure</span></span>
+              <span><span class="block text-[0.95rem] font-bold">Desligar</span><span class="label-mono !text-[0.56rem]">segure</span></span>
             </button>
             <button class="key h-28 flex-col !items-start !justify-between rounded-3xl p-4 text-left" data-power="restart" data-hold style="--hold-color: var(--color-warn)">
               <span class="grid size-10 place-items-center rounded-full bg-warn/15 text-warn"><i data-lucide="rotate-ccw"></i></span>
-              <span><span class="block text-[0.95rem] font-bold">Reiniciar</span><span class="text-[0.68rem] font-medium text-muted">segure</span></span>
+              <span><span class="block text-[0.95rem] font-bold">Reiniciar</span><span class="label-mono !text-[0.56rem]">segure</span></span>
             </button>
             <button class="key h-28 flex-col !items-start !justify-between rounded-3xl p-4 text-left" data-power="sleep" data-hold style="--hold-color: var(--color-accent)">
               <span class="grid size-10 place-items-center rounded-full bg-accent/20 text-accent-2"><i data-lucide="moon"></i></span>
-              <span><span class="block text-[0.95rem] font-bold">Suspender</span><span class="text-[0.68rem] font-medium text-muted">segure</span></span>
+              <span><span class="block text-[0.95rem] font-bold">Suspender</span><span class="label-mono !text-[0.56rem]">segure</span></span>
             </button>
             <button class="key h-28 flex-col !items-start !justify-between rounded-3xl p-4 text-left" data-power="lock">
-              <span class="grid size-10 place-items-center rounded-full bg-white/10"><i data-lucide="lock"></i></span>
-              <span><span class="block text-[0.95rem] font-bold">Bloquear</span><span class="text-[0.68rem] font-medium text-muted">toque</span></span>
+              <span class="grid size-10 place-items-center rounded-full bg-white/10 text-white"><i data-lucide="lock"></i></span>
+              <span><span class="block text-[0.95rem] font-bold">Bloquear</span><span class="label-mono !text-[0.56rem]">toque</span></span>
             </button>
           </div>
           <button class="key mt-3 h-14 rounded-2xl" data-power="monitoroff"><i data-lucide="monitor-off"></i>Apagar a tela</button>
 
           <p class="section-title">Timer de sono</p>
-          <div class="rounded-3xl border border-line bg-surface p-4">
+          <div class="rounded-[1.6rem] border border-line bg-surface p-4 shadow-[inset_0_1px_0_#ffffff08]">
             <div id="timer-status" class="mb-4 hidden items-center gap-4">
               <svg viewBox="0 0 48 48" class="size-14 shrink-0 -rotate-90">
-                <circle cx="24" cy="24" r="21" fill="none" stroke="#262634" stroke-width="4" />
+                <circle cx="24" cy="24" r="21" fill="none" stroke="#2f2b26" stroke-width="4" />
                 <circle id="timer-ring" cx="24" cy="24" r="21" fill="none" stroke="var(--color-accent)" stroke-width="4" stroke-linecap="round" stroke-dasharray="131.95" stroke-dashoffset="0" />
               </svg>
               <div class="min-w-0 flex-1" id="timer-text"></div>
               <button id="timer-cancel" class="key h-10 rounded-full px-4 text-[0.78rem]">Cancelar</button>
             </div>
-            <div class="mb-3 grid grid-cols-2 gap-1 rounded-full bg-bg p-1 text-[0.8rem] font-semibold">
+            <div class="mb-3 grid grid-cols-2 gap-1 rounded-full bg-[#0b0a08] p-1 text-[0.8rem] font-semibold shadow-[inset_0_0_0_1px_var(--color-line)]">
               <button data-timer-action="shutdown" class="rounded-full py-2 transition-colors">Desligar</button>
               <button data-timer-action="sleep" class="rounded-full py-2 transition-colors">Suspender</button>
             </div>
             <div class="grid grid-cols-3 gap-2">
-              <button class="key h-12" data-timer="15">15 min</button>
-              <button class="key h-12" data-timer="30">30 min</button>
-              <button class="key h-12" data-timer="45">45 min</button>
-              <button class="key h-12" data-timer="60">1 h</button>
-              <button class="key h-12" data-timer="90">1h30</button>
-              <button class="key h-12" data-timer="120">2 h</button>
+              <button class="key h-12 font-mono text-[0.78rem]" data-timer="15">15 min</button>
+              <button class="key h-12 font-mono text-[0.78rem]" data-timer="30">30 min</button>
+              <button class="key h-12 font-mono text-[0.78rem]" data-timer="45">45 min</button>
+              <button class="key h-12 font-mono text-[0.78rem]" data-timer="60">1 h</button>
+              <button class="key h-12 font-mono text-[0.78rem]" data-timer="90">1h30</button>
+              <button class="key h-12 font-mono text-[0.78rem]" data-timer="120">2 h</button>
             </div>
           </div>
         </section>
 
         <!-- Reconnecting banner -->
         <div id="offline" class="pointer-events-none absolute inset-x-0 top-0 hidden justify-center">
-          <div class="mt-1 flex items-center gap-2 rounded-full border border-danger/30 bg-[#2a1218]/95 px-4 py-2 text-[0.78rem] font-semibold text-[#ffb3bb] shadow-lg">
+          <div class="mt-1 flex items-center gap-2 rounded-full border border-danger/35 bg-[#2a1113]/95 px-4 py-2 text-[0.78rem] font-semibold text-[#ffb7bd] shadow-[0_12px_30px_-10px_#000] backdrop-blur">
             <i data-lucide="wifi-off" class="size-4 shrink-0"></i><span id="offline-text">Reconectando ao PC…</span>
           </div>
         </div>
       </main>
 
       <!-- Keyboard (docked right above the phone's own keyboard) -->
-      <div id="kbd" class="hidden flex-col gap-2 border-t border-line bg-surface/95 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
+      <div id="kbd" class="hidden flex-col gap-2 rounded-t-[1.5rem] border-t border-line bg-surface/95 px-3 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-20px_40px_-20px_#000] backdrop-blur">
         <div class="flex items-center gap-2">
           <textarea id="kbd-input" rows="1" autocapitalize="off" autocomplete="off" spellcheck="false" enterkeyhint="enter"
             placeholder="Digite — vai direto pro PC"
-            class="min-w-0 flex-1 resize-none rounded-full border border-line bg-bg px-4 py-2.5 text-base leading-6 outline-none placeholder:text-muted focus:border-accent/70"></textarea>
+            class="min-w-0 flex-1 resize-none rounded-full border border-line bg-[#0b0a08] px-4 py-2.5 text-base leading-6 shadow-[inset_0_2px_0_#0000004d] outline-none placeholder:text-muted focus:border-accent/70"></textarea>
           <button id="kbd-close" class="icon-btn shrink-0" aria-label="Fechar teclado"><i data-lucide="chevron-down"></i></button>
         </div>
-        <div class="grid grid-cols-7 gap-1.5">
-          <button class="key h-10 rounded-xl text-[0.72rem]" data-mod="ctrl">Ctrl</button>
-          <button class="key h-10 rounded-xl text-[0.72rem]" data-mod="alt">Alt</button>
-          <button class="key h-10 rounded-xl text-[0.72rem]" data-mod="shift">Shift</button>
-          <button class="key h-10 rounded-xl text-[0.72rem]" data-mod="win">Win</button>
-          <button class="key h-10 rounded-xl text-[0.72rem]" data-key="esc">Esc</button>
-          <button class="key h-10 rounded-xl text-[0.72rem]" data-key="tab">Tab</button>
-          <button class="key h-10 rounded-xl text-[0.72rem]" data-key="delete">Del</button>
+        <div class="mt-1 grid grid-cols-7 gap-1.5">
+          <button class="key h-10 rounded-xl font-mono text-[0.68rem]" data-mod="ctrl">Ctrl</button>
+          <button class="key h-10 rounded-xl font-mono text-[0.68rem]" data-mod="alt">Alt</button>
+          <button class="key h-10 rounded-xl font-mono text-[0.68rem]" data-mod="shift">Shift</button>
+          <button class="key h-10 rounded-xl font-mono text-[0.68rem]" data-mod="win">Win</button>
+          <button class="key h-10 rounded-xl font-mono text-[0.68rem]" data-key="esc">Esc</button>
+          <button class="key h-10 rounded-xl font-mono text-[0.68rem]" data-key="tab">Tab</button>
+          <button class="key h-10 rounded-xl font-mono text-[0.68rem]" data-key="delete">Del</button>
         </div>
         <div class="grid grid-cols-6 gap-1.5">
           <button class="key h-10 rounded-xl" data-key="left" data-repeat aria-label="Esquerda"><i data-lucide="arrow-left" class="!size-4.5"></i></button>
@@ -217,74 +216,77 @@
       </div>
 
       <!-- Tabs -->
-      <nav id="tabs" class="grid grid-cols-4 border-t border-line/70 bg-[#0e0d17]/90 px-2 pt-1.5 pb-[max(0.4rem,env(safe-area-inset-bottom))] backdrop-blur">
-        <button data-tab="remote" class="flex flex-col items-center gap-0.5 text-[0.66rem] font-semibold text-muted">
+      <nav id="tabs" class="grid grid-cols-4 border-t border-line bg-[#0e0d0b]/92 px-2 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] backdrop-blur">
+        <button data-tab="remote" class="flex flex-col items-center gap-0.5 text-[0.66rem] font-semibold tracking-wide text-muted">
           <span class="tab-pill grid h-8 w-14 place-items-center rounded-full"><i data-lucide="gamepad-2" class="size-5"></i></span>Controle
         </button>
-        <button data-tab="mouse" class="flex flex-col items-center gap-0.5 text-[0.66rem] font-semibold text-muted">
+        <button data-tab="mouse" class="flex flex-col items-center gap-0.5 text-[0.66rem] font-semibold tracking-wide text-muted">
           <span class="tab-pill grid h-8 w-14 place-items-center rounded-full"><i data-lucide="mouse-pointer-2" class="size-5"></i></span>Touchpad
         </button>
-        <button data-tab="apps" class="flex flex-col items-center gap-0.5 text-[0.66rem] font-semibold text-muted">
+        <button data-tab="apps" class="flex flex-col items-center gap-0.5 text-[0.66rem] font-semibold tracking-wide text-muted">
           <span class="tab-pill grid h-8 w-14 place-items-center rounded-full"><i data-lucide="layout-grid" class="size-5"></i></span>Apps
         </button>
-        <button data-tab="power" class="flex flex-col items-center gap-0.5 text-[0.66rem] font-semibold text-muted">
+        <button data-tab="power" class="flex flex-col items-center gap-0.5 text-[0.66rem] font-semibold tracking-wide text-muted">
           <span class="tab-pill grid h-8 w-14 place-items-center rounded-full"><i data-lucide="power" class="size-5"></i></span>Energia
         </button>
       </nav>
     </div>
 
     <!-- Toast -->
-    <div id="toast" class="fixed top-[calc(env(safe-area-inset-top)+0.75rem)] left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-full border border-line bg-surface-2 px-4 py-2.5 text-[0.8rem] font-semibold shadow-2xl"></div>
+    <div id="toast" class="fixed top-[calc(env(safe-area-inset-top)+0.75rem)] left-1/2 z-50 max-w-[90vw] -translate-x-1/2 rounded-full border border-line bg-surface-2/95 py-2.5 pr-4.5 pl-4 text-[0.8rem] font-semibold shadow-[0_18px_40px_-12px_#000] backdrop-blur"></div>
 
     <!-- Pairing: a new phone needs the remote password -->
     <div id="pairing" class="fixed inset-0 hidden flex-col items-center justify-center overflow-y-auto px-6 py-10">
-      <div class="flex w-full max-w-sm flex-col items-center gap-6 text-center">
-        <img src="/icon.svg" class="size-20 drop-shadow-[0_12px_30px_#6a59f088]" alt="" />
+      <div class="flex w-full max-w-sm flex-col items-center gap-7 text-center">
+        <div class="flex flex-col items-center gap-4">
+          <img src="/icon.svg" class="size-20 drop-shadow-[0_14px_30px_#ff5a1f55]" alt="" />
+          <p class="font-wide text-[1.05rem] font-extrabold tracking-tight">Piece Control</p>
+        </div>
         <div class="flex flex-col gap-2">
-          <h1 class="text-2xl font-extrabold">Conectar ao PC</h1>
-          <p id="pairing-host" class="text-[0.95rem] font-semibold text-accent-2"></p>
-          <p id="pairing-text" class="text-[0.88rem] leading-relaxed text-muted">Digite a senha do controle que você criou no PC.</p>
+          <h1 class="text-[1.7rem] leading-tight font-extrabold tracking-tight">Conectar ao PC</h1>
+          <p id="pairing-host" class="font-mono text-[0.8rem] font-semibold tracking-wide text-accent-2"></p>
+          <p id="pairing-text" class="text-[0.9rem] leading-relaxed text-muted">Digite a senha do controle que você criou no PC.</p>
         </div>
 
         <form id="pair-form" class="flex w-full flex-col gap-3 text-left">
           <label class="flex flex-col gap-1.5">
-            <span class="px-1 text-[0.72rem] font-bold tracking-[0.1em] text-muted uppercase">Nome deste celular</span>
+            <span class="label-mono px-1">Nome deste celular</span>
             <input id="pair-name" maxlength="40" autocomplete="off"
-              class="h-13 rounded-2xl border border-line bg-surface px-4 text-base outline-none focus:border-accent/70" />
+              class="h-14 rounded-2xl border border-line bg-[#0b0a08] px-4 text-base outline-none focus:border-accent/70" />
           </label>
           <label class="flex flex-col gap-1.5">
-            <span class="px-1 text-[0.72rem] font-bold tracking-[0.1em] text-muted uppercase">Senha do controle</span>
+            <span class="label-mono px-1">Senha do controle</span>
             <input id="pair-password" type="password" autocomplete="current-password" enterkeyhint="go"
-              class="h-13 rounded-2xl border border-line bg-surface px-4 text-base outline-none focus:border-accent/70" />
+              class="h-14 rounded-2xl border border-line bg-[#0b0a08] px-4 text-base outline-none focus:border-accent/70" />
           </label>
-          <p id="pair-error" class="hidden rounded-xl bg-danger/10 px-3 py-2 text-[0.82rem] font-semibold text-[#ff9aa5]"></p>
-          <button id="pair-submit" class="key key-accent mt-1 h-13 text-[0.95rem]">Conectar</button>
+          <p id="pair-error" class="hidden rounded-xl border border-danger/30 bg-danger/10 px-3.5 py-2.5 text-[0.84rem] font-semibold text-[#ffa3ab]"></p>
+          <button id="pair-submit" class="key key-accent mt-2 h-14 text-[1rem] font-bold">Conectar</button>
         </form>
 
-        <p class="text-[0.75rem] leading-relaxed text-muted/80">
-          Esqueceu a senha? No PC, clique com o botão direito no ícone do Controle Remoto → <b class="text-white/80">Celulares e senha</b>.
+        <p class="text-[0.78rem] leading-relaxed text-muted">
+          Esqueceu a senha? No PC, clique com o botão direito no ícone do Piece Control (perto do relógio) → <b class="font-semibold text-white/85">Celulares e senha</b>.
         </p>
       </div>
     </div>
 
     <!-- Settings -->
-    <dialog id="settings" class="m-auto w-[calc(100%-2rem)] max-w-sm rounded-[1.75rem] border border-line bg-surface p-0 text-white backdrop:bg-black/70 backdrop:backdrop-blur-sm">
+    <dialog id="settings" class="m-auto w-[calc(100%-2rem)] max-w-sm rounded-[1.75rem] border border-line bg-surface p-0 text-white shadow-[0_30px_80px_-20px_#000] backdrop:bg-[#060504]/75 backdrop:backdrop-blur-sm">
       <form method="dialog" class="flex flex-col gap-6 p-6">
         <div class="flex items-center justify-between">
-          <h2 class="text-lg font-extrabold">Ajustes</h2>
+          <h2 class="font-wide text-xl font-extrabold">Ajustes</h2>
           <button class="icon-btn -mr-2" aria-label="Fechar"><i data-lucide="x"></i></button>
         </div>
         <label class="flex flex-col gap-2.5 text-[0.85rem] font-semibold">
-          <span class="flex justify-between">Velocidade do cursor <output id="sens-out" class="text-accent-2"></output></span>
-          <input id="sens" type="range" min="0.4" max="4" step="0.1" class="accent-accent" />
+          <span class="flex justify-between">Velocidade do cursor <output id="sens-out" class="font-mono text-accent-2"></output></span>
+          <input id="sens" type="range" min="0.4" max="4" step="0.1" class="slider accent-accent" />
         </label>
         <label class="flex flex-col gap-2.5 text-[0.85rem] font-semibold">
-          <span class="flex justify-between">Velocidade da rolagem <output id="scroll-out" class="text-accent-2"></output></span>
-          <input id="scroll" type="range" min="0.2" max="4" step="0.1" class="accent-accent" />
+          <span class="flex justify-between">Velocidade da rolagem <output id="scroll-out" class="font-mono text-accent-2"></output></span>
+          <input id="scroll" type="range" min="0.2" max="4" step="0.1" class="slider accent-accent" />
         </label>
-        <label class="flex items-center justify-between text-[0.85rem] font-semibold">Inverter rolagem <input id="invert" type="checkbox" class="size-5 accent-accent" /></label>
-        <label class="flex items-center justify-between text-[0.85rem] font-semibold">Vibrar ao tocar <input id="haptics" type="checkbox" class="size-5 accent-accent" /></label>
-        <button type="button" id="forget" class="key h-12 text-danger">Esquecer este PC</button>
+        <label class="flex items-center justify-between text-[0.85rem] font-semibold">Inverter rolagem <input id="invert" type="checkbox" class="switch" /></label>
+        <label class="flex items-center justify-between text-[0.85rem] font-semibold">Vibrar ao tocar <input id="haptics" type="checkbox" class="switch" /></label>
+        <button type="button" id="forget" class="key mt-1 h-12 !text-danger">Esquecer este PC</button>
       </form>
     </dialog>
   </body>
