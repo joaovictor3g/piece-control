@@ -10,6 +10,8 @@ type PairInfo = {
   urls: PairURL[];
   passwordSet: boolean;
   devices: Device[];
+  passwordOutdated: boolean;
+  minPasswordLen: number;
   tailscale: { detected: boolean; only: boolean };
 };
 type Status = { clients: number; pairings: number; devices: Device[] };
@@ -48,9 +50,32 @@ function qrSVG(rows: string[]): string {
   </svg>`;
 }
 
+// ---------- Admin key ----------
+// The tray opens this page with a per-launch secret (?k=...). Keep it for this tab only and take it
+// out of the address bar; every API call sends it. Without it the API refuses to answer.
+const ADMIN_STORAGE = "cr.admin";
+const urlKey = new URLSearchParams(location.search).get("k");
+if (urlKey) {
+  try {
+    sessionStorage.setItem(ADMIN_STORAGE, urlKey);
+  } catch {}
+  history.replaceState(null, "", location.pathname + location.hash);
+}
+let adminKey = urlKey ?? "";
+try {
+  adminKey = adminKey || sessionStorage.getItem(ADMIN_STORAGE) || "";
+} catch {}
+
+class AdminError extends Error {}
+
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, { cache: "no-store", ...init, headers: { "Content-Type": "application/json", ...init?.headers } });
+  const res = await fetch(url, {
+    cache: "no-store",
+    ...init,
+    headers: { "Content-Type": "application/json", "X-Admin-Key": adminKey, ...init?.headers },
+  });
   const data = await res.json().catch(() => ({}));
+  if (res.status === 401 && data.error === "admin") throw new AdminError("admin");
   if (!res.ok) throw new Error(data.error ?? `erro ${res.status}`);
   return data as T;
 }
@@ -93,11 +118,14 @@ function bindPasswordForm(form: HTMLFormElement, onDone: () => void) {
       error.textContent = msg;
       error.classList.remove("hidden");
     };
-    if (password.length < 6) return fail("A senha precisa ter pelo menos 6 caracteres.");
+    if ([...password].length < 10) return fail("A senha precisa ter pelo menos 10 caracteres.");
     if (password !== String(fd.get("confirm"))) return fail("As senhas não são iguais.");
     button.disabled = true;
     try {
-      await api("/api/password", { method: "POST", body: JSON.stringify({ password, logoutAll: fd.get("logoutAll") === "on" }) });
+      await api("/api/password", {
+        method: "POST",
+        body: JSON.stringify({ current: String(fd.get("current") ?? ""), password, logoutAll: fd.get("logoutAll") === "on" }),
+      });
       form.reset();
       if (ok) {
         ok.textContent = "Senha alterada.";
@@ -120,12 +148,13 @@ function renderTailscale(info: PairInfo) {
   $("#ts-on").classList.toggle("hidden", !detected);
   $("#ts-on").classList.toggle("flex", detected);
   $("#ts-hint").classList.toggle("hidden", detected);
+  $("#ts-recheck").onclick = () => location.reload();
   const toggle = $<HTMLInputElement>("#ts-only");
   toggle.checked = only;
   toggle.onchange = async () => {
     const error = $("#ts-error");
     error.classList.add("hidden");
-    if (toggle.checked && !confirm("Aceitar só pelo Tailscale? Celulares pareados pelo Wi-Fi vão parar de funcionar até serem pareados pelo QR code do Tailscale.")) {
+    if (toggle.checked && !confirm("Aceitar só pelo Tailscale? Os celulares pareados pelo Wi-Fi serão removidos e precisarão ser pareados de novo pelo QR code do Tailscale.")) {
       toggle.checked = false;
       return;
     }
@@ -209,13 +238,19 @@ async function main() {
   let info: PairInfo;
   try {
     info = await api<PairInfo>("/api/pair");
-  } catch {
-    document.body.innerHTML = '<p class="grid min-h-dvh place-items-center text-xl font-semibold text-[#ff8a96]">Abra esta página no próprio PC.</p>';
+  } catch (err) {
+    if (err instanceof AdminError) {
+      document.querySelector("main")?.remove();
+      $("#no-admin").classList.replace("hidden", "flex");
+    } else {
+      document.body.innerHTML = '<p class="grid min-h-dvh place-items-center text-xl font-semibold text-[#ff8a96]">Abra esta página no próprio PC.</p>';
+    }
     return;
   }
   $("#host").textContent = info.host;
   $("#version").textContent = info.version;
   passwordSet = info.passwordSet;
+  if (info.passwordOutdated) $("#weak-banner").classList.replace("hidden", "flex");
   renderDevices(info.devices);
 
   bindPasswordForm($<HTMLFormElement>("#setup-form"), () => {

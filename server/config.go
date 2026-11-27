@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"log"
 	"os"
 	"path/filepath"
 	"time"
@@ -20,21 +21,32 @@ type Shortcut struct {
 	Icon   string `json:"icon,omitempty"` // optional: forces a brand icon (e.g. "youtube", "netflix")
 }
 
-// Device is a paired phone. Only the hash of its token is stored, never the token itself.
+// Device is a paired phone. Only its Ed25519 public key is stored: the phone proves it holds the
+// private key by signing a fresh challenge on every connection, so no secret ever crosses the network
+// after pairing, and a copy of this file can't be used to log in.
 type Device struct {
 	ID        string    `json:"id"`
 	Name      string    `json:"name"`
-	TokenHash string    `json:"tokenHash"`
+	PublicKey string    `json:"publicKey"` // base64, 32 bytes
+	Path      string    `json:"path"`      // "lan" or "tailscale": the key only works over the path it was paired on
 	Created   time.Time `json:"created"`
 	LastSeen  time.Time `json:"lastSeen"`
 }
 
+// Phones unused for this long are forgotten and must pair again.
+const deviceExpiry = 90 * 24 * time.Hour
+
+// passwordPolicyVersion is bumped when password rules get stricter, so the PC page can ask
+// users with an older password to choose a new one.
+const passwordPolicyVersion = 2
+
 type Config struct {
-	Port          int        `json:"port"`
-	PasswordHash  string     `json:"passwordHash,omitempty"`  // bcrypt hash of the remote password
-	TailscaleOnly bool       `json:"tailscaleOnly,omitempty"` // refuse plain Wi-Fi connections
-	Devices       []Device   `json:"devices"`
-	Shortcuts     []Shortcut `json:"shortcuts"`
+	Port           int        `json:"port"`
+	PasswordHash   string     `json:"passwordHash,omitempty"`   // bcrypt hash of the remote password
+	PasswordPolicy int        `json:"passwordPolicy,omitempty"` // rules the password was created under
+	TailscaleOnly  bool       `json:"tailscaleOnly,omitempty"`  // refuse plain Wi-Fi connections
+	Devices        []Device   `json:"devices"`
+	Shortcuts      []Shortcut `json:"shortcuts"`
 }
 
 func defaultShortcuts() []Shortcut {
@@ -61,49 +73,83 @@ func configDir() string {
 
 func configPath() string { return filepath.Join(configDir(), "config.json") }
 
-func newToken() string {
-	b := make([]byte, 32)
+func randomString(n int) string {
+	b := make([]byte, n)
 	if _, err := rand.Read(b); err != nil {
 		panic(err)
 	}
 	return base64.RawURLEncoding.EncodeToString(b)
 }
 
-// loadConfig reads config.json, creating it if missing. created=true on the first run.
-func loadConfig() (cfg *Config, created bool, err error) {
-	cfg = &Config{Port: 8765}
-	data, err := os.ReadFile(configPath())
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		created = true
-	case err != nil:
-		return nil, false, err
-	default:
-		if err := json.Unmarshal(data, cfg); err != nil {
-			return nil, false, err
-		}
-	}
-
-	dirty := created
+// normalize fills defaults and drops entries this version can't use. Returns true if it changed anything.
+func (cfg *Config) normalize() bool {
+	changed := false
 	if cfg.Port == 0 {
-		cfg.Port, dirty = 8765, true
-	}
-	if cfg.Devices == nil {
-		cfg.Devices, dirty = []Device{}, true
+		cfg.Port, changed = 8765, true
 	}
 	if cfg.Shortcuts == nil {
-		cfg.Shortcuts, dirty = defaultShortcuts(), true
+		cfg.Shortcuts, changed = defaultShortcuts(), true
 	}
-	if dirty {
-		err = saveConfig(cfg)
+	kept := make([]Device, 0, len(cfg.Devices))
+	for _, d := range cfg.Devices {
+		switch {
+		case d.PublicKey == "":
+			log.Printf("forgetting %q: paired by an older version (must pair again)", d.Name)
+		case time.Since(d.LastSeen) > deviceExpiry:
+			log.Printf("forgetting %q: unused for more than %v", d.Name, deviceExpiry)
+		default:
+			kept = append(kept, d)
+			continue
+		}
+		changed = true
+	}
+	if cfg.Devices == nil || len(kept) != len(cfg.Devices) {
+		changed = true
+	}
+	cfg.Devices = kept
+	return changed
+}
+
+// readConfigFile parses config.json. A missing file returns (nil, nil).
+func readConfigFile() (*Config, error) {
+	data, err := os.ReadFile(configPath())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	cfg := &Config{}
+	if err := json.Unmarshal(data, cfg); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+// loadConfig reads config.json, creating it if missing. created=true on the first run.
+func loadConfig() (cfg *Config, created bool, err error) {
+	cfg, err = readConfigFile()
+	if err != nil {
+		return nil, false, err
+	}
+	if cfg == nil {
+		cfg, created = &Config{}, true
+	}
+	if cfg.normalize() || created {
+		err = writeConfigFile(cfg)
 	}
 	return cfg, created, err
 }
 
-func saveConfig(cfg *Config) error {
+func writeConfigFile(cfg *Config) error {
 	if err := os.MkdirAll(configDir(), 0o700); err != nil {
 		return err
 	}
 	data, _ := json.MarshalIndent(cfg, "", "  ")
-	return os.WriteFile(configPath(), data, 0o600)
+	// Write to a temp file and rename, so a crash never leaves a half-written config.
+	tmp := configPath() + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, configPath())
 }

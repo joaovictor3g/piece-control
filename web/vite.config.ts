@@ -15,7 +15,9 @@ export default defineConfig({
     },
   },
   server: {
-    host: true,
+    // Local only by default; `pnpm dev --host` exposes it to test from a phone. (The dev proxy makes
+    // requests look like they come from 127.0.0.1, so don't leave it exposed.)
+    host: "127.0.0.1",
     proxy: {
       "/ws": { target: "ws://localhost:8765", ws: true },
       "/api": "http://localhost:8765",

@@ -12,6 +12,7 @@ import { setupKeyboard } from "./keyboard";
 import { tileFor, tileHTML } from "./brands";
 import { haptic, saveSettings, settings } from "./settings";
 import { loadString, saveString } from "./storage";
+import { dropLegacyToken, loadIdentity, newKeyPair, saveIdentity, type Identity } from "./identity";
 
 const icons = {
   AppWindow, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, ChevronDown, ChevronLeft, ChevronRight, ChevronUp,
@@ -50,7 +51,8 @@ function toast(msg: string) {
 // ---------- Pairing ----------
 // Old versions put the token in the QR (?t=...). Now the QR only has the address: drop the rest.
 if (location.search) history.replaceState(null, "", location.pathname + location.hash);
-const token = loadString("cr.device");
+const identity = loadIdentity();
+const hadLegacyToken = dropLegacyToken();
 
 function guessDeviceName(): string {
   const ua = navigator.userAgent;
@@ -102,14 +104,16 @@ async function showPairing(message?: string) {
     submit.textContent = "Conectando…";
     showError("");
     try {
+      // This phone's key pair: only the public half goes to the PC
+      const keys = newKeyPair();
       const res = await fetch("/api/devices/pair", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: nameInput.value.trim(), password: pwInput.value }),
+        body: JSON.stringify({ name: nameInput.value.trim(), password: pwInput.value, publicKey: keys.publicKey }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.token) {
-        saveString("cr.device", data.token);
+      if (res.ok && data.id) {
+        saveIdentity({ id: data.id, secretKey: keys.secretKey });
         saveString("cr.deviceName", nameInput.value.trim());
         haptic(40);
         location.reload();
@@ -140,11 +144,12 @@ function fmtWait(sec: number) {
   return sec >= 90 ? `${Math.ceil(sec / 60)} min` : `${sec} s`;
 }
 
-if (!token) showPairing();
-else start(token);
+if (identity) start(identity);
+else if (hadLegacyToken) showPairing("Atualização de segurança: digite a senha do controle mais uma vez para reconectar este celular.");
+else showPairing();
 
-function start(token: string) {
-  const conn = new Conn(token);
+function start(identity: Identity) {
+  const conn = new Conn(identity);
 
   // ---------- Status ----------
   const statusText: Record<Status, string> = {
@@ -172,7 +177,7 @@ function start(token: string) {
     $("#offline").classList.toggle("hidden", !showBanner);
     $("#offline").classList.toggle("flex", showBanner);
     if (s === "auth") {
-      saveString("cr.device", null);
+      saveIdentity(null);
       showPairing("Este celular não está mais autorizado. Digite a senha do controle para conectar de novo.");
     }
   };
@@ -432,8 +437,9 @@ function start(token: string) {
   bindCheck("invert");
   bindCheck("haptics");
   $("#forget").addEventListener("click", () => {
-    saveString("cr.device", null);
-    location.reload();
+    conn.send({ t: "forget" }); // also revokes this phone's key on the PC
+    saveIdentity(null);
+    setTimeout(() => location.reload(), 400); // give the message time to leave before the page reloads
   });
 
   conn.connect();

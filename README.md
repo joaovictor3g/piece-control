@@ -40,22 +40,38 @@ Save and reload the page on the phone; no restart needed.
 
 ## Security
 
-- **Remote password** (min. 6 characters), created on first run. Use a different one from your Windows password.
-  Every new phone needs it once; the QR code only contains the PC's address, so a photo of it is not enough.
-- Each phone gets its own key. Tray → **Celulares e senha** lists paired phones, removes one (it is disconnected
-  immediately) or changes the password.
-- 5 wrong passwords lock that device out for 1 min, doubling with each further round (max 30 min).
-  Across all devices, 20 failures in 10 min lock pairing for 10 min (already paired phones keep working).
-- **Home network only**: the server refuses any address outside the local network, including public IPv6,
-  even if the router lets it through. The firewall rule (**Liberar no firewall**) is also limited to the local subnet.
-- `config.json` stores only hashes (bcrypt for the password, SHA-256 for device keys), never the secrets themselves.
-- Hardened against malicious websites: the server only answers to IPs/localhost/the PC's name (blocks DNS
-  rebinding) and only accepts commands from its own page.
-- The management page only opens on the PC itself. Do not expose port 8765 to the internet.
-- Plain Wi-Fi traffic is unencrypted HTTP: fine on a password-protected home Wi-Fi, avoid open/public networks.
-  For encryption, use Tailscale (below).
+**Recommended setup:** install Tailscale and turn on **Aceitar só pelo Tailscale** (see below). On plain
+Wi-Fi the connection is unencrypted HTTP, which the measures below limit but cannot fully fix:
+someone who knows your Wi-Fi password and can tamper with traffic could still inject code into the
+phone page or capture the remote password at pairing time.
 
-## Encryption with Tailscale (optional)
+- **Remote password**: min. 10 characters, common passwords and trivial patterns refused. Use one that
+  differs from your Windows password; a short phrase works well. Changing it requires the current one.
+  Every new phone needs it once; the QR code only contains the PC's address.
+- **Phones never send a reusable secret**: at pairing each phone makes an Ed25519 key pair and the PC
+  stores only the public key. Every connection signs a fresh random challenge, so a captured
+  connection can't be replayed, and a copy of `config.json` can't be used to log in.
+  A key only works over the path it was paired on (Wi-Fi or Tailscale). Phones unused for 90 days
+  are forgotten. **Esquecer este PC** on the phone revokes its key on the PC too.
+- **Guessing is throttled**: every attempt is counted before the password is checked, and only one
+  check runs at a time. 5 attempts per device, then a lock that doubles each round (max 30 min);
+  20 attempts in 10 min across everyone lock pairing for 10 min. Paired phones keep working.
+- **Home network only**: a connection must arrive on a home-network adapter from inside that
+  adapter's subnet. VPNs, VMs/WSL and other adapters, the internet and public IPv6 are refused,
+  even if the router lets them through. Don't port-forward 8765 on your router.
+- **Management page**: tray → **Celulares e senha** opens it with a secret generated at each launch;
+  without it the page refuses to work, so other Windows users, other programs and port forwarders
+  can't change the password or the phone list. It also only answers on `localhost`.
+- **Browser attacks**: DNS rebinding (unknown Host names refused), cross-site requests and WebSockets
+  (Origin checked), clickjacking (`X-Frame-Options`/CSP `frame-ancestors`), XSS (strict CSP, names
+  shown as plain text, invisible/bidi characters stripped from phone names).
+- **Robustness**: request timeouts, size limits, a log that rotates at 1 MB and rate-limited log
+  lines for unauthenticated traffic. `config.json` is user-only and hand edits are never overwritten.
+- **Releases**: built in CI with the latest Go patch release, tests and `govulncheck` must pass, the
+  build job can't publish, actions are pinned to commit SHAs, and each release has `SHA256SUMS.txt`.
+  The `.exe` is not code-signed (Windows shows "unknown publisher").
+
+## Encryption with Tailscale (recommended)
 
 [Tailscale](https://tailscale.com/download) (free for personal use) puts phone↔PC traffic in an encrypted
 WireGuard tunnel, and also lets the remote work away from home.
@@ -63,12 +79,13 @@ WireGuard tunnel, and also lets the remote work away from home.
 1. Install Tailscale on the PC and on the phone, signed in to the same account.
 2. Open the PC page (tray → **Conectar celular**): a **🔒 Tailscale** QR code appears; pair the phone with it.
    The phone's header then shows **Conectado · criptografado**.
-3. Optional: PC page → **Segurança** → **Aceitar só pelo Tailscale** turns plain Wi-Fi access off entirely
-   (it can only be turned on while Tailscale is running, and it drops unencrypted connections immediately).
+3. Recommended: PC page → **Segurança** → **Aceitar só pelo Tailscale** turns plain Wi-Fi access off
+   entirely. It can only be turned on while Tailscale is running; phones paired over Wi-Fi are removed
+   and their connections dropped.
 
-A connection counts as "via Tailscale" only if it arrives on the PC's Tailscale adapter. The sender's
-`100.x` address alone is never trusted, because ISPs reuse that range for carrier-grade NAT.
-**Liberar no firewall** also adds a rule for Tailscale's address ranges.
+A connection counts as "via Tailscale" only if it arrives on the PC's Tailscale address **and** comes from
+a Tailscale address (replies to those go back through the encrypted tunnel, so they can't be faked from
+the LAN). **Liberar no firewall** adds a rule limited to the PC's Tailscale address and Tailscale's ranges.
 
 ## Troubleshooting
 
@@ -89,7 +106,8 @@ VERSION=v1.2.3 ./build.sh   # embeds a version (shown in the tray tooltip and on
 ```
 
 On macOS/Linux, `cd server && go run .` runs in **simulation mode**: actions are logged instead of controlling the PC.
-For live UI reload: `cd web && pnpm dev` (with the server running). Tests: `cd server && go test ./...`.
+For live UI reload: `cd web && pnpm dev` (with the server running; add `--host` to try it from a phone).
+Tests: `cd server && go test -race ./...`. Vulnerability scan: `govulncheck ./...` (also with `GOOS=windows`).
 
 Layout:
 
@@ -99,5 +117,7 @@ Layout:
 
 ## Releases
 
-Every push to `main` (except docs-only changes) runs the tests, builds both executables and publishes
-a GitHub release tagged `v1.0.<run number>`. See `.github/workflows/release.yml`.
+Every push to `main` (except docs-only changes) runs the tests and the vulnerability scan, builds both
+executables and publishes a GitHub release tagged `v1.0.<run number>` with `SHA256SUMS.txt`.
+To check a download on Windows: `Get-FileHash ControleRemoto.exe` and compare with the file.
+See `.github/workflows/release.yml`.

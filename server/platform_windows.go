@@ -10,6 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"syscall"
 	"unicode/utf16"
 	"unsafe"
@@ -323,13 +324,21 @@ func onFirstRun() {
 
 func allowFirewall() error {
 	exe := exePath()
-	// Two rules: home Wi-Fi (private networks, local subnet only) and the Tailscale tunnel, whose
-	// adapter may be classified as a public network. The app itself still checks every connection.
+	// Home Wi-Fi: private networks, local subnet only.
 	cmd := fmt.Sprintf(`/c netsh advfirewall firewall delete rule name="Controle Remoto" >nul`+
 		` & netsh advfirewall firewall delete rule name="Controle Remoto (Tailscale)" >nul`+
-		` & netsh advfirewall firewall add rule name="Controle Remoto" dir=in action=allow program="%s" enable=yes profile=private,domain remoteip=localsubnet`+
-		` & netsh advfirewall firewall add rule name="Controle Remoto (Tailscale)" dir=in action=allow program="%s" enable=yes profile=any remoteip=100.64.0.0/10,fd7a:115c:a1e0::/48`,
-		exe, exe)
+		` & netsh advfirewall firewall add rule name="Controle Remoto" dir=in action=allow program="%s" enable=yes profile=private,domain remoteip=localsubnet`,
+		exe)
+	// Tailscale: only on the PC's Tailscale address (localip), only from Tailscale addresses.
+	// Its adapter may be classified as a public network, hence profile=any.
+	var tsIPs []string
+	for _, ip := range currentNet().tsIPs {
+		tsIPs = append(tsIPs, ip.String())
+	}
+	if len(tsIPs) > 0 {
+		cmd += fmt.Sprintf(` & netsh advfirewall firewall add rule name="Controle Remoto (Tailscale)" dir=in action=allow program="%s" enable=yes profile=any localip=%s remoteip=100.64.0.0/10,fd7a:115c:a1e0::/48`,
+			exe, strings.Join(tsIPs, ","))
+	}
 	return shellExecute("runas", "cmd.exe", cmd, windows.SW_HIDE) // "runas" = asks for admin rights
 }
 
@@ -398,16 +407,49 @@ func logPath() string { return filepath.Join(configDir(), "controle-remoto.log")
 
 func setupLogging() {
 	os.MkdirAll(configDir(), 0o700)
-	if st, err := os.Stat(logPath()); err == nil && st.Size() > 1<<20 {
-		os.Remove(logPath())
-	}
-	f, err := os.OpenFile(logPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
-	if err != nil {
+	w := &rotatingLog{path: logPath(), max: 1 << 20}
+	if err := w.open(); err != nil {
 		log.SetOutput(io.Discard)
 		return
 	}
-	log.SetOutput(f)
+	log.SetOutput(w)
 	log.SetFlags(log.LstdFlags)
+}
+
+// rotatingLog keeps the log under ~2 MB while the app runs: at 1 MB the file becomes
+// controle-remoto.log.1 (replacing the previous one) and a new file starts.
+type rotatingLog struct {
+	mu   sync.Mutex
+	path string
+	max  int64
+	f    *os.File
+	size int64
+}
+
+func (l *rotatingLog) open() error {
+	f, err := os.OpenFile(l.path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return err
+	}
+	st, _ := f.Stat()
+	l.f, l.size = f, st.Size()
+	return nil
+}
+
+func (l *rotatingLog) Write(p []byte) (int, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.size+int64(len(p)) > l.max {
+		l.f.Close()
+		os.Remove(l.path + ".1")
+		os.Rename(l.path, l.path+".1")
+		if err := l.open(); err != nil {
+			return 0, err
+		}
+	}
+	n, err := l.f.Write(p)
+	l.size += int64(n)
+	return n, err
 }
 
 func messageBox(msg string, isError bool) {

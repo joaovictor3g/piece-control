@@ -30,6 +30,14 @@
         </nav>
       </header>
 
+      <a id="weak-banner" href="#security" class="mb-6 hidden items-center gap-3 rounded-2xl border border-[#ffb547]/30 bg-[#ffb547]/10 px-5 py-4 text-base font-semibold text-[#ffd59a]">
+        ⚠️ Sua senha foi criada antes das regras novas (mín. 10 caracteres). Troque em Segurança →
+      </a>
+      <!-- Shown when the page wasn't opened from the tray (no admin key) -->
+      <div id="no-admin" class="card mx-auto mt-10 hidden max-w-lg flex-col gap-3 p-8 text-center">
+        <h1 class="text-3xl font-extrabold">Abra pelo ícone da bandeja</h1>
+        <p class="text-lg text-white/60">Por segurança, esta página só funciona quando aberta pelo ícone do Controle Remoto perto do relógio (clique nele).</p>
+      </div>
       <main class="flex flex-1 flex-col justify-center pb-12">
         <!-- First run: create password -->
         <section data-view="setup" class="view mx-auto w-full max-w-lg">
@@ -39,10 +47,10 @@
             </div>
             <div class="flex flex-col gap-3">
               <h1 class="text-4xl font-extrabold tracking-tight">Crie a senha do controle</h1>
-              <p class="text-lg leading-relaxed text-white/60">Todo celular novo vai pedir essa senha uma vez. Use uma senha <b class="text-white/85">diferente da do Windows</b>.</p>
+              <p class="text-lg leading-relaxed text-white/60">Todo celular novo vai pedir essa senha uma vez. Use uma senha <b class="text-white/85">diferente da do Windows</b>: uma frase curta é fácil de lembrar e difícil de adivinhar (ex.: <i>sofá azul do quarto</i>).</p>
             </div>
             <form id="setup-form" class="flex flex-col gap-4">
-              <input name="password" type="password" autocomplete="new-password" placeholder="Senha (mín. 6 caracteres)" class="field" required />
+              <input name="password" type="password" autocomplete="new-password" placeholder="Senha (mín. 10 caracteres)" class="field" required />
               <input name="confirm" type="password" autocomplete="new-password" placeholder="Repita a senha" class="field" required />
               <p class="form-error hidden"></p>
               <button class="btn-primary">Salvar e mostrar o QR code</button>
@@ -128,7 +136,7 @@
               <li class="flex items-center gap-3"><span class="step !size-8 !text-sm">2</span><span>Entre com a <b class="text-white">mesma conta</b> nos dois</span></li>
               <li class="flex items-center gap-3"><span class="step !size-8 !text-sm">3</span><span>Volte aqui: vai aparecer um QR code do Tailscale</span></li>
             </ol>
-            <button class="btn-ghost self-start" onclick="location.reload()">Verificar de novo</button>
+            <button id="ts-recheck" class="btn-ghost self-start">Verificar de novo</button>
           </div>
 
           <!-- Tailscale: active -->
@@ -157,7 +165,8 @@
               <p class="mt-1 text-white/55">Os celulares já pareados continuam funcionando, a menos que você marque a opção abaixo.</p>
             </div>
             <form id="password-form" class="flex flex-col gap-4">
-              <input name="password" type="password" autocomplete="new-password" placeholder="Nova senha (mín. 6 caracteres)" class="field" required />
+              <input name="current" type="password" autocomplete="current-password" placeholder="Senha atual" class="field" required />
+              <input name="password" type="password" autocomplete="new-password" placeholder="Nova senha (mín. 10 caracteres)" class="field" required />
               <input name="confirm" type="password" autocomplete="new-password" placeholder="Repita a nova senha" class="field" required />
               <label class="flex items-center gap-3 text-base font-semibold text-white/75">
                 <input name="logoutAll" type="checkbox" class="size-5 accent-[#7c6cff]" /> Desconectar todos os celulares

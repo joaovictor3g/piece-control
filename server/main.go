@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 )
 
@@ -42,22 +43,40 @@ func main() {
 	if err != nil {
 		fatal(fmt.Sprintf("Não consegui ler a configuração em %s:\n%v", configPath(), err))
 	}
-	pairURL := fmt.Sprintf("http://localhost:%d/pair", cfg.Port)
+	pageURL := func(key string) string { return fmt.Sprintf("http://localhost:%d/pair?k=%s", cfg.Port, key) }
 
 	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", cfg.Port))
 	if err != nil {
-		// Another instance already running? Just show its QR code page.
+		// Another instance already running? Open its page with the key it saved for this user.
 		if alreadyRunning(cfg.Port) {
-			openTarget(pairURL, "")
+			if key, err := os.ReadFile(adminKeyPath()); err == nil {
+				openTarget(pageURL(string(key)), "")
+			}
 			return
 		}
 		fatal(fmt.Sprintf("A porta %d está ocupada por outro programa.\nMude \"port\" em %s.", cfg.Port, configPath()))
 	}
 
-	srv := NewServer(cfg)
+	// Per-launch secret for the management page. Saved in this user's config folder (readable only
+	// by this Windows user) so a second launch can open the page; other users can't read it.
+	adminKey := randomString(24)
+	if err := os.WriteFile(adminKeyPath(), []byte(adminKey), 0o600); err != nil {
+		log.Printf("admin key: %v", err)
+	}
+	pairURL := pageURL(adminKey)
+
+	srv := NewServer(cfg, adminKey)
+	httpServer := &http.Server{
+		Handler:           srv.Routes(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second, // WebSockets manage their own deadlines after the upgrade
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    16 << 10,
+	}
 	go func() {
 		log.Printf("Controle Remoto %s listening on port %d — %v", version, cfg.Port, lanIPs())
-		if err := http.Serve(ln, srv.Routes()); err != nil {
+		if err := httpServer.Serve(ln); err != nil {
 			fatal(err.Error())
 		}
 	}()
@@ -72,6 +91,8 @@ func main() {
 
 	runUI(&App{Cfg: cfg, Server: srv, PairURL: pairURL})
 }
+
+func adminKeyPath() string { return filepath.Join(configDir(), "admin.key") }
 
 func alreadyRunning(port int) bool {
 	c := http.Client{Timeout: time.Second}

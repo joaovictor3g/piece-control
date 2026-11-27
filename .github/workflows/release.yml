@@ -1,4 +1,9 @@
-# Every push to main: test, build the .exe files and publish a new release (v1.0.<run number>).
+# Every push to main: test, scan for known vulnerabilities, build the .exe files and publish a new
+# release (v1.0.<run number>) with SHA-256 checksums.
+#
+# Hardening: the build job has read-only access and no stored git credentials, so nothing that runs
+# during the build (dependencies, compilers) can publish or alter releases. Only the small release
+# job can, and it runs no project code. Actions are pinned to full commit SHAs.
 name: Release
 
 on:
@@ -7,38 +12,45 @@ on:
     paths-ignore: ["**.md", ".gitignore"]
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  release:
+  build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      tag: ${{ steps.version.outputs.tag }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@fc06bc1257f339d1d5d8b3a19a8cae5388b55320 # v4.4.0
         with:
           version: 10
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           cache: pnpm
           cache-dependency-path: web/pnpm-lock.yaml
 
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
         with:
-          go-version-file: server/go.mod
+          go-version: "1.26.x"
+          check-latest: true
           cache-dependency-path: server/go.sum
 
       - name: Build web UI
         working-directory: web
         run: |
           pnpm install --frozen-lockfile
+          pnpm audit --prod
           pnpm build
 
       - name: Test
@@ -46,21 +58,50 @@ jobs:
         run: |
           go vet ./...
           GOOS=windows go vet ./...
-          go test ./...
+          go test -race ./...
+
+      - name: Vulnerability scan
+        working-directory: server
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          "$(go env GOPATH)/bin/govulncheck" ./...
+          GOOS=windows "$(go env GOPATH)/bin/govulncheck" ./...
 
       - name: Version
         id: version
         run: echo "tag=v1.0.${{ github.run_number }}" >> "$GITHUB_OUTPUT"
 
       - name: Build executables
-        run: VERSION=${{ steps.version.outputs.tag }} ./build.sh
+        run: |
+          VERSION=${{ steps.version.outputs.tag }} ./build.sh
+          cd dist && sha256sum ControleRemoto.exe ControleRemoto-arm64.exe > SHA256SUMS.txt && cat SHA256SUMS.txt
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: dist
+          path: dist
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.build.outputs.tag }}
         run: |
-          gh release create "${{ steps.version.outputs.tag }}" \
-            dist/ControleRemoto.exe dist/ControleRemoto-arm64.exe \
+          gh release create "$TAG" \
+            dist/ControleRemoto.exe dist/ControleRemoto-arm64.exe dist/SHA256SUMS.txt \
+            --repo "${{ github.repository }}" \
             --target "${{ github.sha }}" \
-            --title "Controle Remoto ${{ steps.version.outputs.tag }}" \
+            --title "Controle Remoto $TAG" \
             --generate-notes
