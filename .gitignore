@@ -5,3 +5,7 @@ server/webdist/
 server/*.syso
 *.ico
 .DS_Store
+
+# local server builds (go build in server/)
+server/piece-control
+server/piece-control.exe

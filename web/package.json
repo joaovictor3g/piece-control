@@ -1,5 +1,5 @@
 {
-  "name": "controle-remoto-web",
+  "name": "piece-control-web",
   "private": true,
   "type": "module",
   "scripts": {
