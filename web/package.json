@@ -9,7 +9,7 @@
   "dependencies": {
     "@fontsource-variable/archivo": "^5.3.0",
     "@fontsource-variable/jetbrains-mono": "^5.3.0",
-    "lucide": "^1.81.0",
+    "lucide": "^1.89.0",
     "simple-icons": "^16.38.1",
     "tweetnacl": "1.0.3"
   },
